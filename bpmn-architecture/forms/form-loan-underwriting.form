@@ -1,0 +1,41 @@
+{
+  "executionPlatform": "Camunda Cloud",
+  "executionPlatformVersion": "8.6.0",
+  "exporter": { "name": "form-js", "version": "1.0.0" },
+  "schemaVersion": 16,
+  "id": "form-loan-underwriting",
+  "type": "default",
+  "components": [
+    { "type": "text", "id": "header", "text": "# Loan Underwriting Review\nReview application details, credit assessment, and KYC results." },
+    { "type": "separator", "id": "sep1" },
+    { "type": "text", "id": "s1", "text": "## Applicant" },
+    { "type": "textfield", "id": "custId", "key": "customerId", "label": "Customer ID", "readonly": true },
+    { "type": "textfield", "id": "persona", "key": "persona", "label": "Customer Type", "readonly": true },
+    { "type": "textfield", "id": "ref", "key": "referenceNumber", "label": "Application Reference", "readonly": true },
+    { "type": "textfield", "id": "kycOutcome", "key": "kycOutcome", "label": "KYC Outcome", "readonly": true },
+    { "type": "separator", "id": "sep2" },
+    { "type": "text", "id": "s2", "text": "## Loan Details" },
+    { "type": "number", "id": "amount", "key": "amount", "label": "Requested Amount (EUR)", "readonly": true },
+    { "type": "textfield", "id": "purpose", "key": "formData.purpose", "label": "Purpose", "readonly": true },
+    { "type": "textfield", "id": "term", "key": "formData.term", "label": "Term (months)", "readonly": true },
+    { "type": "textfield", "id": "entity", "key": "formData.entityType", "label": "Entity Type", "readonly": true },
+    { "type": "separator", "id": "sep3" },
+    { "type": "text", "id": "s3", "text": "## Credit Assessment" },
+    { "type": "number", "id": "creditScore", "key": "creditScore", "label": "Credit Score", "readonly": true },
+    { "type": "number", "id": "debtRatio", "key": "debtRatio", "label": "Debt-to-Income Ratio (%)", "readonly": true },
+    { "type": "textfield", "id": "income", "key": "formData.monthlyIncome", "label": "Monthly Income / Turnover (EUR)", "readonly": true },
+    { "type": "separator", "id": "sep4" },
+    { "type": "text", "id": "s4", "text": "## Decision" },
+    { "type": "radio", "id": "decision", "key": "underwritingDecision", "label": "Decision", "validate": { "required": true }, "values": [
+      { "label": "Approve — full amount", "value": "APPROVE_FULL" },
+      { "label": "Approve — reduced amount", "value": "APPROVE_REDUCED" },
+      { "label": "Approve — with conditions", "value": "APPROVE_CONDITIONAL" },
+      { "label": "Reject", "value": "REJECT" },
+      { "label": "Defer — request additional information", "value": "DEFER" }
+    ]},
+    { "type": "number", "id": "approvedAmt", "key": "approvedAmount", "label": "Approved Amount (EUR)", "description": "If different from requested" },
+    { "type": "textarea", "id": "conditions", "key": "underwritingConditions", "label": "Conditions / Additional Requirements" },
+    { "type": "textarea", "id": "rationale", "key": "underwritingRationale", "label": "Decision Rationale", "validate": { "required": true, "minLength": 20 } },
+    { "type": "checkbox", "id": "confirm", "key": "underwritingConfirmation", "label": "I confirm this decision complies with our lending policy.", "validate": { "required": true } }
+  ]
+}

@@ -1,0 +1,157 @@
+{
+  "executionPlatform": "Camunda Cloud",
+  "executionPlatformVersion": "8.6.0",
+  "exporter": { "name": "form-js", "version": "1.0.0" },
+  "schemaVersion": 16,
+  "id": "form-compliance-review",
+  "type": "default",
+  "components": [
+    {
+      "type": "text",
+      "id": "header",
+      "text": "# Compliance Case Review\nReview the flagged case below and provide your decision."
+    },
+    { "type": "separator", "id": "sep_1" },
+    {
+      "type": "text",
+      "id": "section_case",
+      "text": "## Case Information"
+    },
+    {
+      "type": "textfield",
+      "id": "f_ref",
+      "key": "referenceNumber",
+      "label": "Reference Number",
+      "readonly": true,
+      "layout": { "row": "r_info1", "columns": 4 }
+    },
+    {
+      "type": "textfield",
+      "id": "f_cust",
+      "key": "customerId",
+      "label": "Customer ID",
+      "readonly": true,
+      "layout": { "row": "r_info1", "columns": 4 }
+    },
+    {
+      "type": "textfield",
+      "id": "f_persona",
+      "key": "persona",
+      "label": "Customer Type",
+      "readonly": true,
+      "layout": { "row": "r_info1", "columns": 4 }
+    },
+    {
+      "type": "textfield",
+      "id": "f_type",
+      "key": "requestType",
+      "label": "Request Type",
+      "readonly": true,
+      "layout": { "row": "r_info2", "columns": 4 }
+    },
+    {
+      "type": "textfield",
+      "id": "f_risk",
+      "key": "riskLevel",
+      "label": "Risk Level",
+      "readonly": true,
+      "layout": { "row": "r_info2", "columns": 4 }
+    },
+    {
+      "type": "textfield",
+      "id": "f_score",
+      "key": "riskScore",
+      "label": "Risk Score",
+      "readonly": true,
+      "layout": { "row": "r_info2", "columns": 4 }
+    },
+    { "type": "separator", "id": "sep_2" },
+    {
+      "type": "text",
+      "id": "section_flag",
+      "text": "## Flag Reason"
+    },
+    {
+      "type": "textarea",
+      "id": "f_flagReason",
+      "key": "flagReason",
+      "label": "Why was this case flagged?",
+      "readonly": true
+    },
+    { "type": "separator", "id": "sep_3" },
+    {
+      "type": "text",
+      "id": "section_screening",
+      "text": "## Screening & Document Results"
+    },
+    {
+      "type": "textfield",
+      "id": "f_screening",
+      "key": "screeningOutcome",
+      "label": "Screening Outcome",
+      "readonly": true,
+      "layout": { "row": "r_screen", "columns": 6 }
+    },
+    {
+      "type": "textfield",
+      "id": "f_docs",
+      "key": "documentsStatus",
+      "label": "Documents Status",
+      "readonly": true,
+      "layout": { "row": "r_screen", "columns": 6 }
+    },
+    { "type": "separator", "id": "sep_4" },
+    {
+      "type": "text",
+      "id": "section_ai",
+      "text": "## AI-Generated Context"
+    },
+    {
+      "type": "textarea",
+      "id": "f_summary",
+      "key": "customerSummary",
+      "label": "Customer Context Summary",
+      "readonly": true
+    },
+    {
+      "type": "textarea",
+      "id": "f_inconsistencies",
+      "key": "inconsistencies",
+      "label": "Detected Inconsistencies",
+      "readonly": true
+    },
+    { "type": "separator", "id": "sep_5" },
+    {
+      "type": "text",
+      "id": "section_decision",
+      "text": "## Your Decision"
+    },
+    {
+      "type": "select",
+      "id": "f_decision",
+      "key": "complianceDecision",
+      "label": "Decision",
+      "validate": { "required": true },
+      "values": [
+        { "label": "Approve — risk acceptable", "value": "APPROVED" },
+        { "label": "Reject — unacceptable risk", "value": "REJECTED" },
+        { "label": "Escalate — needs senior review", "value": "ESCALATED" }
+      ]
+    },
+    {
+      "type": "textarea",
+      "id": "f_rationale",
+      "key": "decisionRationale",
+      "label": "Decision Rationale",
+      "validate": { "required": true, "minLength": 10 },
+      "description": "Provide a detailed justification. Required for audit."
+    },
+    {
+      "type": "checkbox",
+      "id": "f_confirm",
+      "key": "confirmReview",
+      "label": "I confirm I have reviewed all available evidence and my decision is based on the information presented.",
+      "validate": { "required": true }
+    }
+  ]
+}

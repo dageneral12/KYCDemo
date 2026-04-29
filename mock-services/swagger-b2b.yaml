@@ -1,0 +1,496 @@
+openapi: 3.0.3
+info:
+  title: OP Mock Services - B2B Onboarding Endpoints
+  version: 1.0.0
+  description: |
+    Swagger/OpenAPI definition for newly added B2B onboarding sample payload endpoints
+    in the mock-services API.
+servers:
+  - url: http://localhost:4000
+    description: Local mock-services server
+
+tags:
+  - name: B2B
+    description: B2B onboarding sample payload APIs
+
+paths:
+  /api/b2b/payloads:
+    get:
+      tags: [B2B]
+      summary: Get full B2B payload sample document
+      operationId: getB2bPayloads
+      responses:
+        '200':
+          description: Full B2B payload document
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/B2bPayloadDocument'
+              example:
+                _description: Sample payloads for B2B Customer Onboarding
+                processStart:
+                  _description: POST /v2/messages/publication - starts process
+                  request:
+                    name: msg-b2b-application-received
+                    correlationKey: ""
+                    variables:
+                      applicationId: B2B-2026-00142
+                      companyName: Sabre Dunder Mifflin Ltd
+                serviceTasks: {}
+                messageCorrelation: {}
+                dmnInputs: {}
+        '500':
+          $ref: '#/components/responses/B2bPayloadUnavailable'
+
+  /api/b2b/process-start:
+    get:
+      tags: [B2B]
+      summary: Get message-start payload sample
+      operationId: getB2bProcessStart
+      responses:
+        '200':
+          description: Process start message payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessStartSample'
+              example:
+                _description: POST /v2/messages/publication - starts the process via message start event
+                request:
+                  name: msg-b2b-application-received
+                  correlationKey: ""
+                  variables:
+                    applicationId: B2B-2026-00142
+                    companyName: Sabre Dunder Mifflin Ltd
+                    businessId: "14876523"
+                    companyCountry: GB
+                    productsRequested: business_loan
+                    submittedAt: '2026-04-23T10:30:00Z'
+        '500':
+          $ref: '#/components/responses/B2bPayloadUnavailable'
+
+  /api/b2b/service-tasks:
+    get:
+      tags: [B2B]
+      summary: List all B2B service task keys
+      operationId: listB2bServiceTasks
+      responses:
+        '200':
+          description: List of B2B service task descriptors
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceTaskList'
+              example:
+                count: 18
+                items:
+                  - taskKey: create-onboarding-case
+                    description: Creates an internal case record for tracking the onboarding
+                  - taskKey: validate-documents-rule-based
+                    description: Rule-based validation of submitted documents
+        '500':
+          $ref: '#/components/responses/B2bPayloadUnavailable'
+
+  /api/b2b/service-tasks/{taskKey}:
+    get:
+      tags: [B2B]
+      summary: Get sample input/output for one B2B service task
+      operationId: getB2bServiceTask
+      parameters:
+        - $ref: '#/components/parameters/TaskKey'
+      responses:
+        '200':
+          description: One service task sample payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceTaskSample'
+              example:
+                _description: Creates an internal case record for tracking the onboarding
+                input:
+                  applicationId: B2B-2026-00142
+                  companyName: Sabre Dunder Mifflin Ltd
+                  businessId: "14876523"
+                output:
+                  caseId: CASE-2026-00142
+                  caseStatus: OPEN
+                  createdAt: '2026-04-23T10:30:01Z'
+        '404':
+          $ref: '#/components/responses/NotFoundTask'
+        '500':
+          $ref: '#/components/responses/B2bPayloadUnavailable'
+
+  /api/b2b/service-tasks/{taskKey}/mock:
+    post:
+      tags: [B2B]
+      summary: Mock-execute one service task
+      description: |
+        Uses request body as input when provided; otherwise falls back to the sample task input.
+      operationId: mockExecuteB2bServiceTask
+      parameters:
+        - $ref: '#/components/parameters/TaskKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+            example:
+              applicationId: B2B-2026-00142
+              companyName: Sabre Dunder Mifflin Ltd
+      responses:
+        '200':
+          description: Mock execution result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceTaskMockResult'
+              example:
+                taskKey: create-onboarding-case
+                mockedAt: '2026-04-23T13:39:31.491Z'
+                input:
+                  applicationId: B2B-2026-00142
+                  companyName: Sabre Dunder Mifflin Ltd
+                  businessId: "14876523"
+                output:
+                  caseId: CASE-2026-00142
+                  caseStatus: OPEN
+                  createdAt: '2026-04-23T10:30:01Z'
+        '404':
+          $ref: '#/components/responses/NotFoundTask'
+        '500':
+          $ref: '#/components/responses/B2bPayloadUnavailable'
+
+  /api/b2b/messages:
+    get:
+      tags: [B2B]
+      summary: Get all B2B message correlation payloads
+      operationId: getB2bMessages
+      responses:
+        '200':
+          description: Message correlation payloads keyed by message name
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageCollection'
+              example:
+                _description: Messages that can be sent mid-process to trigger catch events
+                documentsUploaded:
+                  _description: Customer uploads documents
+                  request:
+                    name: msg-b2b-documents-uploaded
+                    correlationKey: B2B-2026-00142
+                    variables:
+                      submittedDocuments: []
+                customerWithdrawal:
+                  _description: Customer decides to withdraw the application
+                  request:
+                    name: msg-b2b-customer-withdrawal
+                    correlationKey: B2B-2026-00142
+                    variables:
+                      withdrawalReason: Customer changed financing plans
+        '500':
+          $ref: '#/components/responses/B2bPayloadUnavailable'
+
+  /api/b2b/messages/{messageKey}:
+    get:
+      tags: [B2B]
+      summary: Get one message correlation payload by key
+      operationId: getB2bMessage
+      parameters:
+        - $ref: '#/components/parameters/MessageKey'
+      responses:
+        '200':
+          description: One message correlation payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageSample'
+              example:
+                _description: Customer uploads documents, unblocks waiting catch event
+                request:
+                  name: msg-b2b-documents-uploaded
+                  correlationKey: B2B-2026-00142
+                  variables:
+                    submittedDocuments:
+                      - type: articles_of_association
+                        filename: sabre-dunder-mifflin-articles-of-incorporation.pdf
+        '404':
+          $ref: '#/components/responses/NotFoundMessage'
+        '500':
+          $ref: '#/components/responses/B2bPayloadUnavailable'
+
+  /api/b2b/dmn:
+    get:
+      tags: [B2B]
+      summary: Get all B2B DMN input/output samples
+      operationId: getB2bDmnSamples
+      responses:
+        '200':
+          description: DMN sample payloads keyed by decision key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DmnCollection'
+              example:
+                _description: Variables consumed by DMN tables
+                dmn-b2b-risk-tier:
+                  input:
+                    companyCountry: GB
+                    industry: import_export
+                    annualTurnover: 2400000
+                    productsRequested: business_loan
+                  expectedOutput:
+                    checkLevel: STANDARD
+                dmn-b2b-assessment:
+                  input:
+                    screeningOutcome: CLEAR
+                    pepFound: false
+                    documentValidationStatus: PARTIAL
+                    overallRiskRating: MEDIUM
+                  expectedOutput:
+                    result: EXCEPTION
+                    exceptionType: DOCUMENT_ISSUES
+        '500':
+          $ref: '#/components/responses/B2bPayloadUnavailable'
+
+  /api/b2b/dmn/{decisionKey}:
+    get:
+      tags: [B2B]
+      summary: Get one DMN input/output sample by decision key
+      operationId: getB2bDmnSample
+      parameters:
+        - $ref: '#/components/parameters/DecisionKey'
+      responses:
+        '200':
+          description: One DMN sample
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DmnSample'
+              example:
+                _description: Determines SIMPLIFIED / STANDARD / EDD based on company profile and products
+                input:
+                  companyCountry: GB
+                  industry: import_export
+                  annualTurnover: 2400000
+                  productsRequested: business_loan
+                expectedOutput:
+                  checkLevel: STANDARD
+                  requiredDocuments: company_registration,articles_of_association,beneficial_ownership
+        '404':
+          $ref: '#/components/responses/NotFoundDmn'
+        '500':
+          $ref: '#/components/responses/B2bPayloadUnavailable'
+
+components:
+  parameters:
+    TaskKey:
+      name: taskKey
+      in: path
+      required: true
+      schema:
+        type: string
+      example: create-onboarding-case
+    MessageKey:
+      name: messageKey
+      in: path
+      required: true
+      schema:
+        type: string
+      example: documentsUploaded
+    DecisionKey:
+      name: decisionKey
+      in: path
+      required: true
+      schema:
+        type: string
+      example: dmn-b2b-risk-tier
+
+  responses:
+    B2bPayloadUnavailable:
+      description: B2B sample payload source file could not be loaded
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorPayloadUnavailable'
+          example:
+            error: B2B_PAYLOADS_UNAVAILABLE
+            message: B2B sample payload file could not be loaded
+            path: /mock-services/b2b-onboarding-sample-payloads (2).json
+
+    NotFoundTask:
+      description: Unknown B2B service task key
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorNotFound'
+          example:
+            error: NOT_FOUND
+
+
+    NotFoundMessage:
+      description: Unknown B2B message key
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorNotFound'
+          example:
+            error: NOT_FOUND
+
+
+    NotFoundDmn:
+      description: Unknown B2B DMN key
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorNotFound'
+          example:
+            error: NOT_FOUND
+
+
+  schemas:
+    B2bPayloadDocument:
+      type: object
+      properties:
+        _description:
+          type: string
+        processStart:
+          $ref: '#/components/schemas/ProcessStartSample'
+        serviceTasks:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ServiceTaskSample'
+        messageCorrelation:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/MessageSample'
+        dmnInputs:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/DmnSample'
+
+    ProcessStartSample:
+      type: object
+      properties:
+        _description:
+          type: string
+        request:
+          type: object
+          properties:
+            name:
+              type: string
+            correlationKey:
+              type: string
+            variables:
+              type: object
+              additionalProperties: true
+
+    ServiceTaskList:
+      type: object
+      required: [count, items]
+      properties:
+        count:
+          type: integer
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              taskKey:
+                type: string
+              description:
+                type: string
+
+    ServiceTaskSample:
+      type: object
+      properties:
+        _description:
+          type: string
+        input:
+          type: object
+          additionalProperties: true
+        output:
+          type: object
+          additionalProperties: true
+
+    ServiceTaskMockResult:
+      type: object
+      required: [taskKey, mockedAt, input, output]
+      properties:
+        taskKey:
+          type: string
+        mockedAt:
+          type: string
+          format: date-time
+        input:
+          type: object
+          additionalProperties: true
+        output:
+          type: object
+          additionalProperties: true
+
+    MessageCollection:
+      type: object
+      additionalProperties:
+        oneOf:
+          - type: string
+          - $ref: '#/components/schemas/MessageSample'
+
+    MessageSample:
+      type: object
+      properties:
+        _description:
+          type: string
+        request:
+          type: object
+          properties:
+            name:
+              type: string
+            correlationKey:
+              type: string
+            variables:
+              type: object
+              additionalProperties: true
+
+    DmnCollection:
+      type: object
+      additionalProperties:
+        oneOf:
+          - type: string
+          - $ref: '#/components/schemas/DmnSample'
+
+    DmnSample:
+      type: object
+      properties:
+        _description:
+          type: string
+        input:
+          type: object
+          additionalProperties: true
+        expectedOutput:
+          type: object
+          additionalProperties: true
+
+    ErrorNotFound:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          example: NOT_FOUND
+        message:
+          type: string
+
+    ErrorPayloadUnavailable:
+      type: object
+      required: [error, message, path]
+      properties:
+        error:
+          type: string
+          example: B2B_PAYLOADS_UNAVAILABLE
+        message:
+          type: string
+        path:
+          type: string

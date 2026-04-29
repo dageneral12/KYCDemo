@@ -1,0 +1,218 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+                  xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+                  id="Definitions_LoanApplication"
+                  targetNamespace="http://bpmn.io/schema/bpmn"
+                  modeler:executionPlatform="Camunda Cloud"
+                  modeler:executionPlatformVersion="8.6.0">
+
+  <bpmn:process id="loan-application" name="Loan Application" isExecutable="true">
+
+    <bpmn:startEvent id="start_loan" name="Application submitted">
+      <bpmn:messageEventDefinition id="MsgDef_LoanSubmitted" messageRef="Message_LoanSubmitted" />
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <bpmn:serviceTask id="task_validate_application" name="Validate application data">
+      <bpmn:extensionElements><zeebe:taskDefinition type="validate-loan-application" /></bpmn:extensionElements>
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:businessRuleTask id="task_kyc_applicability" name="Determine KYC applicability">
+      <bpmn:extensionElements><zeebe:calledDecision decisionId="dmn-kyc-applicability" resultVariable="kycApplicability" /></bpmn:extensionElements>
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+    </bpmn:businessRuleTask>
+
+    <bpmn:callActivity id="call_kyc" name="KYC Evaluation">
+      <bpmn:extensionElements>
+        <zeebe:calledElement processId="kyc-evaluation" propagateAllChildVariables="false" />
+        <zeebe:ioMapping>
+          <zeebe:input source="= customerId" target="customerId" />
+          <zeebe:input source="= persona" target="persona" />
+          <zeebe:input source="= &quot;loan-application&quot;" target="requestType" />
+          <zeebe:input source="= formData" target="formData" />
+        </zeebe:ioMapping>
+        <zeebe:ioMapping>
+          <zeebe:output source="= kycOutcome" target="kycOutcome" />
+          <zeebe:output source="= riskLevel" target="riskLevel" />
+          <zeebe:output source="= riskScore" target="riskScore" />
+          <zeebe:output source="= flagReason" target="flagReason" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:callActivity>
+
+    <bpmn:exclusiveGateway id="gw_kyc_outcome" name="KYC approved?">
+      <bpmn:incoming>f4</bpmn:incoming>
+      <bpmn:outgoing>f5_approved</bpmn:outgoing>
+      <bpmn:outgoing>f5_rejected</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:serviceTask id="task_credit_assessment" name="Run credit assessment">
+      <bpmn:extensionElements><zeebe:taskDefinition type="run-credit-assessment" /></bpmn:extensionElements>
+      <bpmn:incoming>f5_approved</bpmn:incoming>
+      <bpmn:outgoing>f6</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:businessRuleTask id="task_loan_routing" name="Determine loan decision path">
+      <bpmn:extensionElements><zeebe:calledDecision decisionId="dmn-loan-decision-routing" resultVariable="loanRouting" /></bpmn:extensionElements>
+      <bpmn:incoming>f6</bpmn:incoming>
+      <bpmn:outgoing>f7</bpmn:outgoing>
+    </bpmn:businessRuleTask>
+
+    <bpmn:exclusiveGateway id="gw_loan_path" name="Decision path?">
+      <bpmn:incoming>f7</bpmn:incoming>
+      <bpmn:outgoing>f8_auto_approve</bpmn:outgoing>
+      <bpmn:outgoing>f8_manual</bpmn:outgoing>
+      <bpmn:outgoing>f8_auto_reject</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:userTask id="task_manual_underwriting" name="Manual underwriting review">
+      <bpmn:extensionElements>
+        <zeebe:assignmentDefinition candidateGroups="underwriting-team" />
+        <zeebe:formDefinition formKey="camunda-forms:bpmn:form-loan-underwriting" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>f8_manual</bpmn:incoming>
+      <bpmn:outgoing>f9_manual</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <!-- Timer: underwriting SLA -->
+    <bpmn:boundaryEvent id="boundary_underwriting_sla" name="72h SLA" cancelActivity="false" attachedToRef="task_manual_underwriting">
+      <bpmn:timerEventDefinition id="TimerDef_Underwriting"><bpmn:timeDuration>PT72H</bpmn:timeDuration></bpmn:timerEventDefinition>
+      <bpmn:outgoing>f_sla_escalate</bpmn:outgoing>
+    </bpmn:boundaryEvent>
+
+    <bpmn:serviceTask id="task_escalate_underwriting" name="Escalate underwriting SLA breach">
+      <bpmn:extensionElements><zeebe:taskDefinition type="escalate-sla-breach" /></bpmn:extensionElements>
+      <bpmn:incoming>f_sla_escalate</bpmn:incoming>
+      <bpmn:outgoing>f_sla_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="end_sla_escalated" name="SLA escalation sent">
+      <bpmn:incoming>f_sla_end</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:exclusiveGateway id="gw_decision_merge" name="Merge decision">
+      <bpmn:incoming>f8_auto_approve</bpmn:incoming>
+      <bpmn:incoming>f9_manual</bpmn:incoming>
+      <bpmn:outgoing>f10</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:serviceTask id="task_notify_approval" name="Notify customer of approval">
+      <bpmn:extensionElements><zeebe:taskDefinition type="send-customer-notification" /></bpmn:extensionElements>
+      <bpmn:incoming>f10</bpmn:incoming>
+      <bpmn:outgoing>f11_approved</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="task_notify_rejection" name="Notify customer of rejection">
+      <bpmn:extensionElements><zeebe:taskDefinition type="send-customer-notification" /></bpmn:extensionElements>
+      <bpmn:incoming>f5_rejected</bpmn:incoming>
+      <bpmn:incoming>f8_auto_reject</bpmn:incoming>
+      <bpmn:outgoing>f11_rejected</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="end_approved" name="Application approved">
+      <bpmn:incoming>f11_approved</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:endEvent id="end_rejected" name="Application rejected">
+      <bpmn:incoming>f11_rejected</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- Event subprocess: withdrawal -->
+    <bpmn:subProcess id="sub_withdrawal" name="Customer withdrawal" triggeredByEvent="true">
+      <bpmn:startEvent id="start_withdraw" name="Withdrawal received" isInterrupting="true">
+        <bpmn:messageEventDefinition id="MsgDef_Withdraw" messageRef="Message_LoanWithdrawn" />
+      </bpmn:startEvent>
+      <bpmn:serviceTask id="task_record_withdrawal" name="Record withdrawal">
+        <bpmn:extensionElements><zeebe:taskDefinition type="record-withdrawal" /></bpmn:extensionElements>
+      </bpmn:serviceTask>
+      <bpmn:endEvent id="end_withdrawn" name="Application withdrawn" />
+      <bpmn:sequenceFlow id="fw1" sourceRef="start_withdraw" targetRef="task_record_withdrawal" />
+      <bpmn:sequenceFlow id="fw2" sourceRef="task_record_withdrawal" targetRef="end_withdrawn" />
+    </bpmn:subProcess>
+
+    <!-- Sequence flows -->
+    <bpmn:sequenceFlow id="f1" sourceRef="start_loan" targetRef="task_validate_application" />
+    <bpmn:sequenceFlow id="f2" sourceRef="task_validate_application" targetRef="task_kyc_applicability" />
+    <bpmn:sequenceFlow id="f3" sourceRef="task_kyc_applicability" targetRef="call_kyc" />
+    <bpmn:sequenceFlow id="f4" sourceRef="call_kyc" targetRef="gw_kyc_outcome" />
+    <bpmn:sequenceFlow id="f5_approved" name="Approved" sourceRef="gw_kyc_outcome" targetRef="task_credit_assessment">
+      <bpmn:conditionExpression>= kycOutcome = "APPROVED"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f5_rejected" name="Rejected" sourceRef="gw_kyc_outcome" targetRef="task_notify_rejection">
+      <bpmn:conditionExpression>= kycOutcome != "APPROVED"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f6" sourceRef="task_credit_assessment" targetRef="task_loan_routing" />
+    <bpmn:sequenceFlow id="f7" sourceRef="task_loan_routing" targetRef="gw_loan_path" />
+    <bpmn:sequenceFlow id="f8_auto_approve" name="Auto-approve" sourceRef="gw_loan_path" targetRef="gw_decision_merge">
+      <bpmn:conditionExpression>= loanRouting.decisionPath = "AUTO_APPROVE"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f8_manual" name="Manual underwriting" sourceRef="gw_loan_path" targetRef="task_manual_underwriting">
+      <bpmn:conditionExpression>= loanRouting.decisionPath = "MANUAL_UNDERWRITING"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f8_auto_reject" name="Auto-reject" sourceRef="gw_loan_path" targetRef="task_notify_rejection">
+      <bpmn:conditionExpression>= loanRouting.decisionPath = "AUTO_REJECT"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f9_manual" sourceRef="task_manual_underwriting" targetRef="gw_decision_merge" />
+    <bpmn:sequenceFlow id="f_sla_escalate" sourceRef="boundary_underwriting_sla" targetRef="task_escalate_underwriting" />
+    <bpmn:sequenceFlow id="f_sla_end" sourceRef="task_escalate_underwriting" targetRef="end_sla_escalated" />
+    <bpmn:sequenceFlow id="f10" sourceRef="gw_decision_merge" targetRef="task_notify_approval" />
+    <bpmn:sequenceFlow id="f11_approved" sourceRef="task_notify_approval" targetRef="end_approved" />
+    <bpmn:sequenceFlow id="f11_rejected" sourceRef="task_notify_rejection" targetRef="end_rejected" />
+  </bpmn:process>
+
+  <bpmn:message id="Message_LoanSubmitted" name="msg-loan-application-submitted">
+    <bpmn:extensionElements><zeebe:subscription correlationKey="= customerId" /></bpmn:extensionElements>
+  </bpmn:message>
+  <bpmn:message id="Message_LoanWithdrawn" name="msg-loan-withdrawn">
+    <bpmn:extensionElements><zeebe:subscription correlationKey="= referenceNumber" /></bpmn:extensionElements>
+  </bpmn:message>
+
+  <bpmndi:BPMNDiagram id="BPMNDiagram_Loan">
+    <bpmndi:BPMNPlane id="BPMNPlane_Loan" bpmnElement="loan-application">
+      <bpmndi:BPMNShape id="L_s" bpmnElement="start_loan"><dc:Bounds x="152" y="262" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L_v" bpmnElement="task_validate_application"><dc:Bounds x="240" y="240" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L_ka" bpmnElement="task_kyc_applicability"><dc:Bounds x="390" y="240" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L_kyc" bpmnElement="call_kyc"><dc:Bounds x="540" y="240" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L_gk" bpmnElement="gw_kyc_outcome" isMarkerVisible="true"><dc:Bounds x="695" y="255" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L_ca" bpmnElement="task_credit_assessment"><dc:Bounds x="800" y="160" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L_lr" bpmnElement="task_loan_routing"><dc:Bounds x="950" y="160" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L_gp" bpmnElement="gw_loan_path" isMarkerVisible="true"><dc:Bounds x="1105" y="175" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L_mu" bpmnElement="task_manual_underwriting"><dc:Bounds x="1210" y="160" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L_bs" bpmnElement="boundary_underwriting_sla"><dc:Bounds x="1292" y="222" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L_es" bpmnElement="task_escalate_underwriting"><dc:Bounds x="1330" y="280" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L_ese" bpmnElement="end_sla_escalated"><dc:Bounds x="1472" y="302" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L_dm" bpmnElement="gw_decision_merge" isMarkerVisible="true"><dc:Bounds x="1365" y="95" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L_na" bpmnElement="task_notify_approval"><dc:Bounds x="1470" y="80" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L_nr" bpmnElement="task_notify_rejection"><dc:Bounds x="800" y="370" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L_ea" bpmnElement="end_approved"><dc:Bounds x="1622" y="102" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="L_er" bpmnElement="end_rejected"><dc:Bounds x="952" y="392" width="36" height="36" /></bpmndi:BPMNShape>
+      <!-- Edges -->
+      <bpmndi:BPMNEdge id="Le1" bpmnElement="f1"><di:waypoint x="188" y="280" /><di:waypoint x="240" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Le2" bpmnElement="f2"><di:waypoint x="340" y="280" /><di:waypoint x="390" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Le3" bpmnElement="f3"><di:waypoint x="490" y="280" /><di:waypoint x="540" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Le4" bpmnElement="f4"><di:waypoint x="640" y="280" /><di:waypoint x="695" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Le5a" bpmnElement="f5_approved"><di:waypoint x="720" y="255" /><di:waypoint x="720" y="200" /><di:waypoint x="800" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Le5r" bpmnElement="f5_rejected"><di:waypoint x="720" y="305" /><di:waypoint x="720" y="410" /><di:waypoint x="800" y="410" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Le6" bpmnElement="f6"><di:waypoint x="900" y="200" /><di:waypoint x="950" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Le7" bpmnElement="f7"><di:waypoint x="1050" y="200" /><di:waypoint x="1105" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Le8aa" bpmnElement="f8_auto_approve"><di:waypoint x="1130" y="175" /><di:waypoint x="1130" y="120" /><di:waypoint x="1365" y="120" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Le8m" bpmnElement="f8_manual"><di:waypoint x="1155" y="200" /><di:waypoint x="1210" y="200" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Le8ar" bpmnElement="f8_auto_reject"><di:waypoint x="1130" y="225" /><di:waypoint x="1130" y="410" /><di:waypoint x="900" y="410" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Le9m" bpmnElement="f9_manual"><di:waypoint x="1310" y="200" /><di:waypoint x="1390" y="200" /><di:waypoint x="1390" y="145" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Le_sla" bpmnElement="f_sla_escalate"><di:waypoint x="1310" y="258" /><di:waypoint x="1310" y="320" /><di:waypoint x="1330" y="320" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Le_slae" bpmnElement="f_sla_end"><di:waypoint x="1430" y="320" /><di:waypoint x="1472" y="320" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Le10" bpmnElement="f10"><di:waypoint x="1415" y="120" /><di:waypoint x="1470" y="120" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Le11a" bpmnElement="f11_approved"><di:waypoint x="1570" y="120" /><di:waypoint x="1622" y="120" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Le11r" bpmnElement="f11_rejected"><di:waypoint x="900" y="410" /><di:waypoint x="952" y="410" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

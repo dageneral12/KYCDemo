@@ -1,0 +1,459 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+                  xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+                  id="Definitions_KycEvaluation"
+                  targetNamespace="http://bpmn.io/schema/bpmn"
+                  exporter="Camunda Modeler"
+                  exporterVersion="5.27.0"
+                  modeler:executionPlatform="Camunda Cloud"
+                  modeler:executionPlatformVersion="8.6.0">
+
+  <bpmn:process id="kyc-evaluation" name="KYC Evaluation" isExecutable="true">
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!-- START                                                       -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <bpmn:startEvent id="start_kyc" name="KYC evaluation started">
+      <bpmn:outgoing>flow_start_to_risk</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!-- PHASE 1: Risk Assessment                                    -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <bpmn:callActivity id="call_risk_assessment" name="Risk Assessment">
+      <bpmn:extensionElements>
+        <zeebe:calledElement processId="risk-assessment" propagateAllChildVariables="false" />
+        <zeebe:ioMapping>
+          <zeebe:input source="= customerId" target="customerId" />
+          <zeebe:input source="= persona" target="persona" />
+          <zeebe:input source="= requestType" target="requestType" />
+          <zeebe:input source="= formData" target="formData" />
+        </zeebe:ioMapping>
+        <zeebe:ioMapping>
+          <zeebe:output source="= riskScore" target="riskScore" />
+          <zeebe:output source="= riskLevel" target="riskLevel" />
+          <zeebe:output source="= riskFactors" target="riskFactors" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_start_to_risk</bpmn:incoming>
+      <bpmn:outgoing>flow_risk_to_required_checks</bpmn:outgoing>
+    </bpmn:callActivity>
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!-- PHASE 2: Determine required checks (DMN)                    -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <bpmn:businessRuleTask id="task_required_checks" name="Determine required checks">
+      <bpmn:extensionElements>
+        <zeebe:calledDecision decisionId="dmn-required-checks" resultVariable="requiredChecks" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_risk_to_required_checks</bpmn:incoming>
+      <bpmn:outgoing>flow_checks_to_parallel_split</bpmn:outgoing>
+    </bpmn:businessRuleTask>
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!-- PHASE 3: Execute checks in parallel                         -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <bpmn:parallelGateway id="gw_parallel_split" name="Run checks in parallel">
+      <bpmn:incoming>flow_checks_to_parallel_split</bpmn:incoming>
+      <bpmn:outgoing>flow_to_sanctions</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_documents</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_ai_summary</bpmn:outgoing>
+      <bpmn:outgoing>flow_to_ai_inconsistency</bpmn:outgoing>
+    </bpmn:parallelGateway>
+
+    <!-- Branch 1: Sanctions Screening -->
+    <bpmn:callActivity id="call_sanctions_screening" name="Sanctions Screening">
+      <bpmn:extensionElements>
+        <zeebe:calledElement processId="sanctions-screening" propagateAllChildVariables="false" />
+        <zeebe:ioMapping>
+          <zeebe:input source="= customerId" target="customerId" />
+          <zeebe:input source="= persona" target="persona" />
+          <zeebe:input source="= formData.beneficiaryName" target="beneficiaryName" />
+          <zeebe:input source="= formData.beneficiaryCountry" target="beneficiaryCountry" />
+        </zeebe:ioMapping>
+        <zeebe:ioMapping>
+          <zeebe:output source="= screeningOutcome" target="screeningOutcome" />
+          <zeebe:output source="= screeningDetails" target="screeningDetails" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_to_sanctions</bpmn:incoming>
+      <bpmn:outgoing>flow_sanctions_to_join</bpmn:outgoing>
+    </bpmn:callActivity>
+
+    <!-- Branch 2: Document Collection (conditional) -->
+    <bpmn:exclusiveGateway id="gw_docs_needed" name="Documents required?">
+      <bpmn:incoming>flow_to_documents</bpmn:incoming>
+      <bpmn:outgoing>flow_docs_yes</bpmn:outgoing>
+      <bpmn:outgoing>flow_docs_no</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:callActivity id="call_document_collection" name="Document Collection">
+      <bpmn:extensionElements>
+        <zeebe:calledElement processId="document-collection" propagateAllChildVariables="false" />
+        <zeebe:ioMapping>
+          <zeebe:input source="= customerId" target="customerId" />
+          <zeebe:input source="= persona" target="persona" />
+          <zeebe:input source="= requestType" target="requestType" />
+          <zeebe:input source="= riskLevel" target="riskLevel" />
+        </zeebe:ioMapping>
+        <zeebe:ioMapping>
+          <zeebe:output source="= documentsStatus" target="documentsStatus" />
+          <zeebe:output source="= uploadedDocuments" target="uploadedDocuments" />
+          <zeebe:output source="= validationResults" target="validationResults" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_docs_yes</bpmn:incoming>
+      <bpmn:outgoing>flow_docs_to_merge</bpmn:outgoing>
+    </bpmn:callActivity>
+
+    <bpmn:exclusiveGateway id="gw_docs_merge">
+      <bpmn:incoming>flow_docs_to_merge</bpmn:incoming>
+      <bpmn:incoming>flow_docs_no</bpmn:incoming>
+      <bpmn:outgoing>flow_docs_merge_to_join</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <!-- Branch 3: AI Customer Context Summarization -->
+    <bpmn:serviceTask id="task_ai_customer_summary" name="Summarize customer context (AI)">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="ai-customer-context-summary" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_to_ai_summary</bpmn:incoming>
+      <bpmn:outgoing>flow_ai_summary_to_join</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <!-- Error boundary on AI summary — fallback to empty summary -->
+    <bpmn:boundaryEvent id="boundary_ai_summary_error" name="AI unavailable" attachedToRef="task_ai_customer_summary">
+      <bpmn:errorEventDefinition id="ErrDef_AiSummary" errorRef="Error_AiServiceUnavailable" />
+      <bpmn:outgoing>flow_ai_summary_fallback</bpmn:outgoing>
+    </bpmn:boundaryEvent>
+
+    <bpmn:serviceTask id="task_ai_summary_fallback" name="Set empty summary (fallback)">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="set-empty-customer-summary" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_ai_summary_fallback</bpmn:incoming>
+      <bpmn:outgoing>flow_ai_summary_fallback_to_join</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <!-- Branch 4: AI Inconsistency Detection -->
+    <bpmn:serviceTask id="task_ai_inconsistency" name="Detect inconsistencies (AI)">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="ai-inconsistency-detection" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_to_ai_inconsistency</bpmn:incoming>
+      <bpmn:outgoing>flow_ai_inconsistency_to_join</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <!-- Error boundary on AI inconsistency — fallback to rule-based checks -->
+    <bpmn:boundaryEvent id="boundary_ai_inconsistency_error" name="AI unavailable" attachedToRef="task_ai_inconsistency">
+      <bpmn:errorEventDefinition id="ErrDef_AiInconsistency" errorRef="Error_AiServiceUnavailable" />
+      <bpmn:outgoing>flow_ai_inconsistency_fallback</bpmn:outgoing>
+    </bpmn:boundaryEvent>
+
+    <bpmn:serviceTask id="task_rule_based_crosscheck" name="Rule-based cross-check (fallback)">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="rule-based-crosscheck" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_ai_inconsistency_fallback</bpmn:incoming>
+      <bpmn:outgoing>flow_ai_inconsistency_fallback_to_join</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <!-- PARALLEL JOIN — all 4 branches rejoin -->
+    <bpmn:parallelGateway id="gw_parallel_join" name="All checks complete">
+      <bpmn:incoming>flow_sanctions_to_join</bpmn:incoming>
+      <bpmn:incoming>flow_docs_merge_to_join</bpmn:incoming>
+      <bpmn:incoming>flow_ai_summary_to_join</bpmn:incoming>
+      <bpmn:incoming>flow_ai_summary_fallback_to_join</bpmn:incoming>
+      <bpmn:incoming>flow_ai_inconsistency_to_join</bpmn:incoming>
+      <bpmn:incoming>flow_ai_inconsistency_fallback_to_join</bpmn:incoming>
+      <bpmn:outgoing>flow_join_to_review_routing</bpmn:outgoing>
+    </bpmn:parallelGateway>
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!-- PHASE 4: Determine review path (DMN)                       -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <bpmn:businessRuleTask id="task_review_routing" name="Determine review path">
+      <bpmn:extensionElements>
+        <zeebe:calledDecision decisionId="dmn-review-routing" resultVariable="reviewRouting" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_join_to_review_routing</bpmn:incoming>
+      <bpmn:outgoing>flow_routing_to_review_gw</bpmn:outgoing>
+    </bpmn:businessRuleTask>
+
+    <!-- GATEWAY: Manual review required? -->
+    <bpmn:exclusiveGateway id="gw_review_required" name="Manual review required?">
+      <bpmn:incoming>flow_routing_to_review_gw</bpmn:incoming>
+      <bpmn:outgoing>flow_review_yes</bpmn:outgoing>
+      <bpmn:outgoing>flow_review_no</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <!-- CALL ACTIVITY: Compliance Review (if manual review needed) -->
+    <bpmn:callActivity id="call_compliance_review" name="Compliance Review">
+      <bpmn:extensionElements>
+        <zeebe:calledElement processId="compliance-review" propagateAllChildVariables="false" />
+        <zeebe:ioMapping>
+          <zeebe:input source="= customerId" target="customerId" />
+          <zeebe:input source="= persona" target="persona" />
+          <zeebe:input source="= requestType" target="requestType" />
+          <zeebe:input source="= riskLevel" target="riskLevel" />
+          <zeebe:input source="= riskScore" target="riskScore" />
+          <zeebe:input source="= screeningOutcome" target="screeningOutcome" />
+          <zeebe:input source="= documentsStatus" target="documentsStatus" />
+          <zeebe:input source="= customerSummary" target="customerSummary" />
+          <zeebe:input source="= inconsistencies" target="inconsistencies" />
+          <zeebe:input source="= reviewRouting.reviewLevel" target="reviewLevel" />
+          <zeebe:input source="= reviewRouting.reviewSlaHours" target="reviewSlaHours" />
+        </zeebe:ioMapping>
+        <zeebe:ioMapping>
+          <zeebe:output source="= complianceDecision" target="complianceDecision" />
+          <zeebe:output source="= decisionRationale" target="decisionRationale" />
+          <zeebe:output source="= reviewedBy" target="reviewedBy" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_review_yes</bpmn:incoming>
+      <bpmn:outgoing>flow_review_to_decision</bpmn:outgoing>
+    </bpmn:callActivity>
+
+    <!-- Merge gateway after optional review -->
+    <bpmn:exclusiveGateway id="gw_review_merge">
+      <bpmn:incoming>flow_review_to_decision</bpmn:incoming>
+      <bpmn:incoming>flow_review_no</bpmn:incoming>
+      <bpmn:outgoing>flow_merge_to_decision</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!-- PHASE 5: Final KYC decision (DMN)                           -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <bpmn:businessRuleTask id="task_kyc_decision" name="Determine KYC outcome">
+      <bpmn:extensionElements>
+        <zeebe:calledDecision decisionId="dmn-kyc-decision" resultVariable="kycDecision" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_merge_to_decision</bpmn:incoming>
+      <bpmn:outgoing>flow_decision_to_summary</bpmn:outgoing>
+    </bpmn:businessRuleTask>
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!-- PHASE 6: Generate case summary (AI)                         -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <bpmn:serviceTask id="task_ai_case_summary" name="Generate case summary (AI)">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="ai-generate-case-summary" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_decision_to_summary</bpmn:incoming>
+      <bpmn:outgoing>flow_summary_to_record</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:boundaryEvent id="boundary_ai_case_summary_error" attachedToRef="task_ai_case_summary">
+      <bpmn:errorEventDefinition id="ErrDef_AiCaseSummary" errorRef="Error_AiServiceUnavailable" />
+      <bpmn:outgoing>flow_case_summary_fallback</bpmn:outgoing>
+    </bpmn:boundaryEvent>
+
+    <bpmn:serviceTask id="task_case_summary_fallback" name="Create template summary (fallback)">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="create-template-case-summary" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_case_summary_fallback</bpmn:incoming>
+      <bpmn:outgoing>flow_case_summary_fallback_to_record</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <!-- Record audit trail -->
+    <bpmn:serviceTask id="task_record_audit" name="Record KYC audit trail">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="record-kyc-audit-trail" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_summary_to_record</bpmn:incoming>
+      <bpmn:incoming>flow_case_summary_fallback_to_record</bpmn:incoming>
+      <bpmn:outgoing>flow_record_to_outcome_gw</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!-- END EVENTS                                                  -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <bpmn:exclusiveGateway id="gw_final_outcome" name="KYC outcome?">
+      <bpmn:incoming>flow_record_to_outcome_gw</bpmn:incoming>
+      <bpmn:outgoing>flow_end_approved</bpmn:outgoing>
+      <bpmn:outgoing>flow_end_rejected</bpmn:outgoing>
+      <bpmn:outgoing>flow_end_escalated</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:endEvent id="end_kyc_approved" name="KYC approved">
+      <bpmn:incoming>flow_end_approved</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:endEvent id="end_kyc_rejected" name="KYC rejected">
+      <bpmn:incoming>flow_end_rejected</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:endEvent id="end_kyc_escalated" name="KYC escalated">
+      <bpmn:incoming>flow_end_escalated</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <!-- SEQUENCE FLOWS                                              -->
+    <!-- ═══════════════════════════════════════════════════════════ -->
+    <bpmn:sequenceFlow id="flow_start_to_risk" sourceRef="start_kyc" targetRef="call_risk_assessment" />
+    <bpmn:sequenceFlow id="flow_risk_to_required_checks" sourceRef="call_risk_assessment" targetRef="task_required_checks" />
+    <bpmn:sequenceFlow id="flow_checks_to_parallel_split" sourceRef="task_required_checks" targetRef="gw_parallel_split" />
+
+    <!-- Parallel branches out -->
+    <bpmn:sequenceFlow id="flow_to_sanctions" sourceRef="gw_parallel_split" targetRef="call_sanctions_screening" />
+    <bpmn:sequenceFlow id="flow_to_documents" sourceRef="gw_parallel_split" targetRef="gw_docs_needed" />
+    <bpmn:sequenceFlow id="flow_to_ai_summary" sourceRef="gw_parallel_split" targetRef="task_ai_customer_summary" />
+    <bpmn:sequenceFlow id="flow_to_ai_inconsistency" sourceRef="gw_parallel_split" targetRef="task_ai_inconsistency" />
+
+    <!-- Document branch -->
+    <bpmn:sequenceFlow id="flow_docs_yes" name="Yes" sourceRef="gw_docs_needed" targetRef="call_document_collection">
+      <bpmn:conditionExpression>= requiredChecks.requiresDocumentCollection = true</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_docs_no" name="No" sourceRef="gw_docs_needed" targetRef="gw_docs_merge">
+      <bpmn:conditionExpression>= requiredChecks.requiresDocumentCollection = false</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_docs_to_merge" sourceRef="call_document_collection" targetRef="gw_docs_merge" />
+
+    <!-- AI fallback flows -->
+    <bpmn:sequenceFlow id="flow_ai_summary_fallback" sourceRef="boundary_ai_summary_error" targetRef="task_ai_summary_fallback" />
+    <bpmn:sequenceFlow id="flow_ai_inconsistency_fallback" sourceRef="boundary_ai_inconsistency_error" targetRef="task_rule_based_crosscheck" />
+
+    <!-- Parallel branches to join -->
+    <bpmn:sequenceFlow id="flow_sanctions_to_join" sourceRef="call_sanctions_screening" targetRef="gw_parallel_join" />
+    <bpmn:sequenceFlow id="flow_docs_merge_to_join" sourceRef="gw_docs_merge" targetRef="gw_parallel_join" />
+    <bpmn:sequenceFlow id="flow_ai_summary_to_join" sourceRef="task_ai_customer_summary" targetRef="gw_parallel_join" />
+    <bpmn:sequenceFlow id="flow_ai_summary_fallback_to_join" sourceRef="task_ai_summary_fallback" targetRef="gw_parallel_join" />
+    <bpmn:sequenceFlow id="flow_ai_inconsistency_to_join" sourceRef="task_ai_inconsistency" targetRef="gw_parallel_join" />
+    <bpmn:sequenceFlow id="flow_ai_inconsistency_fallback_to_join" sourceRef="task_rule_based_crosscheck" targetRef="gw_parallel_join" />
+
+    <!-- Post-join flows -->
+    <bpmn:sequenceFlow id="flow_join_to_review_routing" sourceRef="gw_parallel_join" targetRef="task_review_routing" />
+    <bpmn:sequenceFlow id="flow_routing_to_review_gw" sourceRef="task_review_routing" targetRef="gw_review_required" />
+    <bpmn:sequenceFlow id="flow_review_yes" name="Yes" sourceRef="gw_review_required" targetRef="call_compliance_review">
+      <bpmn:conditionExpression>= reviewRouting.requiresManualReview = true</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_review_no" name="No" sourceRef="gw_review_required" targetRef="gw_review_merge">
+      <bpmn:conditionExpression>= reviewRouting.requiresManualReview = false</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_review_to_decision" sourceRef="call_compliance_review" targetRef="gw_review_merge" />
+    <bpmn:sequenceFlow id="flow_merge_to_decision" sourceRef="gw_review_merge" targetRef="task_kyc_decision" />
+    <bpmn:sequenceFlow id="flow_decision_to_summary" sourceRef="task_kyc_decision" targetRef="task_ai_case_summary" />
+    <bpmn:sequenceFlow id="flow_case_summary_fallback" sourceRef="boundary_ai_case_summary_error" targetRef="task_case_summary_fallback" />
+    <bpmn:sequenceFlow id="flow_summary_to_record" sourceRef="task_ai_case_summary" targetRef="task_record_audit" />
+    <bpmn:sequenceFlow id="flow_case_summary_fallback_to_record" sourceRef="task_case_summary_fallback" targetRef="task_record_audit" />
+    <bpmn:sequenceFlow id="flow_record_to_outcome_gw" sourceRef="task_record_audit" targetRef="gw_final_outcome" />
+
+    <!-- Final outcome flows -->
+    <bpmn:sequenceFlow id="flow_end_approved" name="Approved" sourceRef="gw_final_outcome" targetRef="end_kyc_approved">
+      <bpmn:conditionExpression>= kycDecision.kycOutcome = "APPROVED"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_end_rejected" name="Rejected" sourceRef="gw_final_outcome" targetRef="end_kyc_rejected">
+      <bpmn:conditionExpression>= kycDecision.kycOutcome = "REJECTED"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_end_escalated" name="Escalated" sourceRef="gw_final_outcome" targetRef="end_kyc_escalated">
+      <bpmn:conditionExpression>= kycDecision.kycOutcome = "ESCALATED"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+  </bpmn:process>
+
+  <!-- ERROR DEFINITIONS -->
+  <bpmn:error id="Error_AiServiceUnavailable" name="AI Service Unavailable" errorCode="AI_SERVICE_UNAVAILABLE" />
+
+  <!-- DIAGRAM -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_KYC">
+    <bpmndi:BPMNPlane id="BPMNPlane_KYC" bpmnElement="kyc-evaluation">
+      <!-- Phase 1: Start + Risk -->
+      <bpmndi:BPMNShape id="S_start" bpmnElement="start_kyc"><dc:Bounds x="152" y="342" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_risk" bpmnElement="call_risk_assessment"><dc:Bounds x="240" y="320" width="100" height="80" /></bpmndi:BPMNShape>
+      <!-- Phase 2: Required checks -->
+      <bpmndi:BPMNShape id="S_checks" bpmnElement="task_required_checks"><dc:Bounds x="400" y="320" width="100" height="80" /></bpmndi:BPMNShape>
+      <!-- Phase 3: Parallel split -->
+      <bpmndi:BPMNShape id="S_split" bpmnElement="gw_parallel_split"><dc:Bounds x="555" y="335" width="50" height="50" /></bpmndi:BPMNShape>
+      <!-- Branch 1: Sanctions -->
+      <bpmndi:BPMNShape id="S_sanctions" bpmnElement="call_sanctions_screening"><dc:Bounds x="670" y="100" width="100" height="80" /></bpmndi:BPMNShape>
+      <!-- Branch 2: Documents -->
+      <bpmndi:BPMNShape id="S_docs_gw" bpmnElement="gw_docs_needed" isMarkerVisible="true"><dc:Bounds x="670" y="245" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_docs" bpmnElement="call_document_collection"><dc:Bounds x="770" y="230" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_docs_merge" bpmnElement="gw_docs_merge" isMarkerVisible="true"><dc:Bounds x="900" y="245" width="50" height="50" /></bpmndi:BPMNShape>
+      <!-- Branch 3: AI Summary -->
+      <bpmndi:BPMNShape id="S_ai_sum" bpmnElement="task_ai_customer_summary"><dc:Bounds x="670" y="400" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_ai_sum_err" bpmnElement="boundary_ai_summary_error"><dc:Bounds x="752" y="462" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_ai_sum_fb" bpmnElement="task_ai_summary_fallback"><dc:Bounds x="800" y="490" width="100" height="80" /></bpmndi:BPMNShape>
+      <!-- Branch 4: AI Inconsistency -->
+      <bpmndi:BPMNShape id="S_ai_inc" bpmnElement="task_ai_inconsistency"><dc:Bounds x="670" y="560" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_ai_inc_err" bpmnElement="boundary_ai_inconsistency_error"><dc:Bounds x="752" y="622" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_ai_inc_fb" bpmnElement="task_rule_based_crosscheck"><dc:Bounds x="800" y="650" width="100" height="80" /></bpmndi:BPMNShape>
+      <!-- Parallel join -->
+      <bpmndi:BPMNShape id="S_join" bpmnElement="gw_parallel_join"><dc:Bounds x="1005" y="335" width="50" height="50" /></bpmndi:BPMNShape>
+      <!-- Phase 4: Review routing -->
+      <bpmndi:BPMNShape id="S_routing" bpmnElement="task_review_routing"><dc:Bounds x="1110" y="320" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_rev_gw" bpmnElement="gw_review_required" isMarkerVisible="true"><dc:Bounds x="1265" y="335" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_review" bpmnElement="call_compliance_review"><dc:Bounds x="1370" y="320" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_rev_merge" bpmnElement="gw_review_merge" isMarkerVisible="true"><dc:Bounds x="1525" y="335" width="50" height="50" /></bpmndi:BPMNShape>
+      <!-- Phase 5: Decision -->
+      <bpmndi:BPMNShape id="S_decision" bpmnElement="task_kyc_decision"><dc:Bounds x="1630" y="320" width="100" height="80" /></bpmndi:BPMNShape>
+      <!-- Phase 6: Case summary -->
+      <bpmndi:BPMNShape id="S_case_sum" bpmnElement="task_ai_case_summary"><dc:Bounds x="1790" y="320" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_case_sum_err" bpmnElement="boundary_ai_case_summary_error"><dc:Bounds x="1872" y="382" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_case_sum_fb" bpmnElement="task_case_summary_fallback"><dc:Bounds x="1900" y="430" width="100" height="80" /></bpmndi:BPMNShape>
+      <!-- Audit + end -->
+      <bpmndi:BPMNShape id="S_audit" bpmnElement="task_record_audit"><dc:Bounds x="1960" y="320" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_final_gw" bpmnElement="gw_final_outcome" isMarkerVisible="true"><dc:Bounds x="2120" y="335" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_end_a" bpmnElement="end_kyc_approved"><dc:Bounds x="2232" y="262" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_end_r" bpmnElement="end_kyc_rejected"><dc:Bounds x="2232" y="342" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_end_e" bpmnElement="end_kyc_escalated"><dc:Bounds x="2232" y="422" width="36" height="36" /></bpmndi:BPMNShape>
+
+      <!-- ═══ EDGES ═══ -->
+      <!-- Phase 1 -->
+      <bpmndi:BPMNEdge id="E_start_risk" bpmnElement="flow_start_to_risk"><di:waypoint x="188" y="360" /><di:waypoint x="240" y="360" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_risk_checks" bpmnElement="flow_risk_to_required_checks"><di:waypoint x="340" y="360" /><di:waypoint x="400" y="360" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_checks_split" bpmnElement="flow_checks_to_parallel_split"><di:waypoint x="500" y="360" /><di:waypoint x="555" y="360" /></bpmndi:BPMNEdge>
+
+      <!-- Parallel split → branches -->
+      <bpmndi:BPMNEdge id="E_to_sanctions" bpmnElement="flow_to_sanctions"><di:waypoint x="580" y="335" /><di:waypoint x="580" y="140" /><di:waypoint x="670" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_to_docs" bpmnElement="flow_to_documents"><di:waypoint x="580" y="345" /><di:waypoint x="580" y="270" /><di:waypoint x="670" y="270" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_to_ai_sum" bpmnElement="flow_to_ai_summary"><di:waypoint x="580" y="385" /><di:waypoint x="580" y="440" /><di:waypoint x="670" y="440" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_to_ai_inc" bpmnElement="flow_to_ai_inconsistency"><di:waypoint x="580" y="385" /><di:waypoint x="580" y="600" /><di:waypoint x="670" y="600" /></bpmndi:BPMNEdge>
+
+      <!-- Document branch internal -->
+      <bpmndi:BPMNEdge id="E_docs_yes" bpmnElement="flow_docs_yes"><di:waypoint x="720" y="270" /><di:waypoint x="770" y="270" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_docs_no" bpmnElement="flow_docs_no"><di:waypoint x="695" y="295" /><di:waypoint x="695" y="320" /><di:waypoint x="925" y="320" /><di:waypoint x="925" y="295" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_docs_to_merge" bpmnElement="flow_docs_to_merge"><di:waypoint x="870" y="270" /><di:waypoint x="900" y="270" /></bpmndi:BPMNEdge>
+
+      <!-- AI fallbacks -->
+      <bpmndi:BPMNEdge id="E_ai_sum_fb" bpmnElement="flow_ai_summary_fallback"><di:waypoint x="770" y="498" /><di:waypoint x="800" y="530" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_ai_inc_fb" bpmnElement="flow_ai_inconsistency_fallback"><di:waypoint x="770" y="658" /><di:waypoint x="800" y="690" /></bpmndi:BPMNEdge>
+
+      <!-- Branches → parallel join -->
+      <bpmndi:BPMNEdge id="E_sanctions_join" bpmnElement="flow_sanctions_to_join"><di:waypoint x="770" y="140" /><di:waypoint x="1030" y="140" /><di:waypoint x="1030" y="335" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_docs_join" bpmnElement="flow_docs_merge_to_join"><di:waypoint x="950" y="270" /><di:waypoint x="1030" y="270" /><di:waypoint x="1030" y="335" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_ai_sum_join" bpmnElement="flow_ai_summary_to_join"><di:waypoint x="770" y="440" /><di:waypoint x="1030" y="440" /><di:waypoint x="1030" y="385" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_ai_sum_fb_join" bpmnElement="flow_ai_summary_fallback_to_join"><di:waypoint x="900" y="530" /><di:waypoint x="1030" y="530" /><di:waypoint x="1030" y="385" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_ai_inc_join" bpmnElement="flow_ai_inconsistency_to_join"><di:waypoint x="770" y="600" /><di:waypoint x="1030" y="600" /><di:waypoint x="1030" y="385" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_ai_inc_fb_join" bpmnElement="flow_ai_inconsistency_fallback_to_join"><di:waypoint x="900" y="690" /><di:waypoint x="1030" y="690" /><di:waypoint x="1030" y="385" /></bpmndi:BPMNEdge>
+
+      <!-- Phase 4: Review routing -->
+      <bpmndi:BPMNEdge id="E_join_routing" bpmnElement="flow_join_to_review_routing"><di:waypoint x="1055" y="360" /><di:waypoint x="1110" y="360" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_routing_gw" bpmnElement="flow_routing_to_review_gw"><di:waypoint x="1210" y="360" /><di:waypoint x="1265" y="360" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_review_yes" bpmnElement="flow_review_yes"><di:waypoint x="1315" y="360" /><di:waypoint x="1370" y="360" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_review_no" bpmnElement="flow_review_no"><di:waypoint x="1290" y="385" /><di:waypoint x="1290" y="430" /><di:waypoint x="1550" y="430" /><di:waypoint x="1550" y="385" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_review_merge" bpmnElement="flow_review_to_decision"><di:waypoint x="1470" y="360" /><di:waypoint x="1525" y="360" /></bpmndi:BPMNEdge>
+
+      <!-- Phase 5: Decision -->
+      <bpmndi:BPMNEdge id="E_merge_decision" bpmnElement="flow_merge_to_decision"><di:waypoint x="1575" y="360" /><di:waypoint x="1630" y="360" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_decision_summary" bpmnElement="flow_decision_to_summary"><di:waypoint x="1730" y="360" /><di:waypoint x="1790" y="360" /></bpmndi:BPMNEdge>
+
+      <!-- Phase 6: Case summary + fallback -->
+      <bpmndi:BPMNEdge id="E_case_sum_fb" bpmnElement="flow_case_summary_fallback"><di:waypoint x="1890" y="418" /><di:waypoint x="1900" y="470" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_summary_audit" bpmnElement="flow_summary_to_record"><di:waypoint x="1890" y="360" /><di:waypoint x="1960" y="360" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_case_fb_audit" bpmnElement="flow_case_summary_fallback_to_record"><di:waypoint x="2000" y="470" /><di:waypoint x="2010" y="470" /><di:waypoint x="2010" y="400" /></bpmndi:BPMNEdge>
+
+      <!-- Audit → final gateway → ends -->
+      <bpmndi:BPMNEdge id="E_audit_final" bpmnElement="flow_record_to_outcome_gw"><di:waypoint x="2060" y="360" /><di:waypoint x="2120" y="360" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_end_approved" bpmnElement="flow_end_approved"><di:waypoint x="2145" y="335" /><di:waypoint x="2145" y="280" /><di:waypoint x="2232" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_end_rejected" bpmnElement="flow_end_rejected"><di:waypoint x="2170" y="360" /><di:waypoint x="2232" y="360" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E_end_escalated" bpmnElement="flow_end_escalated"><di:waypoint x="2145" y="385" /><di:waypoint x="2145" y="440" /><di:waypoint x="2232" y="440" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+
+</bpmn:definitions>

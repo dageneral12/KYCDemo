@@ -1,0 +1,32 @@
+{
+  "executionPlatform": "Camunda Cloud",
+  "executionPlatformVersion": "8.6.0",
+  "exporter": { "name": "form-js", "version": "1.0.0" },
+  "schemaVersion": 16,
+  "id": "form-screening-hit-review",
+  "type": "default",
+  "components": [
+    { "type": "text", "id": "header", "text": "# Screening Hit Review\nA potential match has been found. Determine if this is a true match or false positive." },
+    { "type": "separator", "id": "sep1" },
+    { "type": "text", "id": "s1", "text": "## Customer Details" },
+    { "type": "textfield", "id": "custId", "key": "customerId", "label": "Customer ID", "readonly": true },
+    { "type": "textfield", "id": "custName", "key": "customerName", "label": "Customer Name", "readonly": true },
+    { "type": "textfield", "id": "persona", "key": "persona", "label": "Customer Type", "readonly": true },
+    { "type": "textfield", "id": "beneficiary", "key": "beneficiaryName", "label": "Beneficiary Name", "readonly": true },
+    { "type": "separator", "id": "sep2" },
+    { "type": "text", "id": "s2", "text": "## Screening Hits" },
+    { "type": "textarea", "id": "sanctionsHits", "key": "sanctionsHits", "label": "Sanctions List Matches", "readonly": true },
+    { "type": "textarea", "id": "pepHits", "key": "pepHits", "label": "PEP Matches", "readonly": true },
+    { "type": "textarea", "id": "adverseMediaHits", "key": "adverseMediaHits", "label": "Adverse Media Matches", "readonly": true },
+    { "type": "separator", "id": "sep3" },
+    { "type": "text", "id": "s3", "text": "## Your Assessment" },
+    { "type": "radio", "id": "hitDecision", "key": "screeningDecision", "label": "Screening Assessment", "validate": { "required": true }, "values": [
+      { "label": "False Positive — no actual match", "value": "FALSE_POSITIVE" },
+      { "label": "True Match — confirmed match", "value": "TRUE_MATCH" },
+      { "label": "Inconclusive — requires further investigation", "value": "INCONCLUSIVE" }
+    ]},
+    { "type": "textarea", "id": "notes", "key": "screeningAssessmentNotes", "label": "Assessment Notes", "description": "Document your reasoning for the decision above.", "validate": { "required": true, "minLength": 30 } },
+    { "type": "textfield", "id": "sources", "key": "sourcesChecked", "label": "External Sources Checked" },
+    { "type": "checkbox", "id": "confirm", "key": "screeningConfirmation", "label": "I confirm I have independently verified the screening results.", "validate": { "required": true } }
+  ]
+}

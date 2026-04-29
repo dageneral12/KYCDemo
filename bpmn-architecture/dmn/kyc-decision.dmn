@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+             xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/"
+             xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
+             xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+             id="Definitions_KycDecision"
+             name="KYC Decision"
+             namespace="http://camunda.org/schema/1.0/dmn"
+             modeler:executionPlatform="Camunda Cloud"
+             modeler:executionPlatformVersion="8.6.0">
+
+  <decision id="dmn-kyc-decision" name="Determine Final KYC Outcome">
+    <decisionTable id="dt-kyc-decision" hitPolicy="FIRST">
+
+      <input id="i_screening" label="Screening Outcome"><inputExpression typeRef="string"><text>screeningOutcome</text></inputExpression></input>
+      <input id="i_compliance" label="Compliance Decision"><inputExpression typeRef="string"><text>complianceDecision</text></inputExpression></input>
+      <input id="i_docs" label="Documents Status"><inputExpression typeRef="string"><text>documentsStatus</text></inputExpression></input>
+      <input id="i_riskLevel" label="Risk Level"><inputExpression typeRef="string"><text>riskLevel</text></inputExpression></input>
+
+      <output id="o_outcome" label="KYC Outcome" name="kycOutcome" typeRef="string" />
+      <output id="o_reason" label="Decision Reason" name="kycDecisionReason" typeRef="string" />
+
+      <!-- Confirmed sanctions hit → always reject -->
+      <rule id="kd_r1">
+        <inputEntry><text>"HIT_CONFIRMED"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"REJECTED"</text></outputEntry>
+        <outputEntry><text>"Sanctions match confirmed"</text></outputEntry>
+      </rule>
+
+      <!-- Compliance review rejected -->
+      <rule id="kd_r2">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>"REJECTED"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"REJECTED"</text></outputEntry>
+        <outputEntry><text>"Compliance review rejected"</text></outputEntry>
+      </rule>
+
+      <!-- Compliance review escalated -->
+      <rule id="kd_r3">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>"ESCALATED"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"ESCALATED"</text></outputEntry>
+        <outputEntry><text>"Escalated for further investigation"</text></outputEntry>
+      </rule>
+
+      <!-- Documents timeout -->
+      <rule id="kd_r4">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>"TIMEOUT"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"REJECTED"</text></outputEntry>
+        <outputEntry><text>"Required documents not provided within deadline"</text></outputEntry>
+      </rule>
+
+      <!-- All checks passed with manual review -->
+      <rule id="kd_r5">
+        <inputEntry><text>"CLEAR"</text></inputEntry>
+        <inputEntry><text>"APPROVED"</text></inputEntry>
+        <inputEntry><text>"COMPLETE"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"APPROVED"</text></outputEntry>
+        <outputEntry><text>"All checks passed, compliance review approved"</text></outputEntry>
+      </rule>
+
+      <!-- All checks passed, no manual review needed (low risk) -->
+      <rule id="kd_r6">
+        <inputEntry><text>"CLEAR"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>"COMPLETE"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"APPROVED"</text></outputEntry>
+        <outputEntry><text>"Automated approval — all checks clear"</text></outputEntry>
+      </rule>
+
+      <!-- Screening clear, no docs required, no review needed -->
+      <rule id="kd_r7">
+        <inputEntry><text>"CLEAR"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>"LOW","NONE"</text></inputEntry>
+        <outputEntry><text>"APPROVED"</text></outputEntry>
+        <outputEntry><text>"Low risk — automated approval"</text></outputEntry>
+      </rule>
+
+      <!-- False positive screening hit, otherwise clear -->
+      <rule id="kd_r8">
+        <inputEntry><text>"HIT_FALSE_POSITIVE"</text></inputEntry>
+        <inputEntry><text>"APPROVED"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"APPROVED"</text></outputEntry>
+        <outputEntry><text>"Screening hit confirmed as false positive"</text></outputEntry>
+      </rule>
+
+      <!-- Screening error — escalate for manual resolution -->
+      <rule id="kd_r9">
+        <inputEntry><text>"ERROR"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"ESCALATED"</text></outputEntry>
+        <outputEntry><text>"Screening error — requires manual resolution"</text></outputEntry>
+      </rule>
+
+      <!-- Default fallback -->
+      <rule id="kd_r10">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"ESCALATED"</text></outputEntry>
+        <outputEntry><text>"Inconclusive — requires manual assessment"</text></outputEntry>
+      </rule>
+
+    </decisionTable>
+  </decision>
+
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram><dmndi:DMNShape dmnElementRef="dmn-kyc-decision"><dc:Bounds x="160" y="80" width="180" height="80" /></dmndi:DMNShape></dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

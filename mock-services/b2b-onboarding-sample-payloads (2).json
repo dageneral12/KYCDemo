@@ -1,0 +1,780 @@
+{
+  "_description": "Sample payloads for B2B Customer Onboarding (b2b-customer-onboarding). Includes the process start message and input/output payloads for every service task in the process.",
+  "processStart": {
+    "_description": "POST /v2/messages/publication \u2014 starts the process via message start event",
+    "_bpmnElement": "start (message: msg-b2b-application-received)",
+    "request": {
+      "name": "msg-b2b-application-received",
+      "correlationKey": "",
+      "variables": {
+        "applicationId": "B2B-2026-00142",
+        "companyName": "Sabre Dunder Mifflin Ltd",
+        "businessId": "14876523",
+        "companyCountry": "GB",
+        "registeredAddress": "Sabre House, 42 Brunel Way, Slough Trading Estate, Slough, Berkshire SL1 1XP",
+        "industry": "import_export",
+        "annualTurnover": 2400000,
+        "productsRequested": "business_loan",
+        "officers": [
+          {
+            "name": "Dwight Kurt Schrute III",
+            "role": "CEO",
+            "nationality": "AF",
+            "dateOfBirth": "1970-01-20",
+            "address": "Schrute Farms, 1812 Rural Route 6, Scranton, PA 18504"
+          },
+          {
+            "name": "James Duncan Halpert",
+            "role": "CFO",
+            "nationality": "US",
+            "dateOfBirth": "1978-10-01",
+            "address": "126 Kellum Court, Scranton, PA 18503"
+          }
+        ],
+        "beneficialOwners": [
+          {
+            "name": "Dwight Kurt Schrute III",
+            "ownership": "60%"
+          },
+          {
+            "name": "James Duncan Halpert",
+            "ownership": "40%"
+          }
+        ],
+        "submittedDocuments": [
+          {
+            "type": "articles_of_association",
+            "filename": "sabre-dunder-mifflin-articles-of-incorporation.pdf"
+          },
+          {
+            "type": "proof_of_identity",
+            "officer": "James Duncan Halpert",
+            "filename": "james-halpert-passport.pdf"
+          },
+          {
+            "type": "proof_of_identity",
+            "officer": "Dwight Kurt Schrute III",
+            "filename": "dwight-schrute-passport.pdf"
+          },
+          {
+            "type": "proof_of_address",
+            "officer": "James Duncan Halpert",
+            "filename": "james-halpert-electricity-bill.pdf"
+          },
+          {
+            "type": "proof_of_address",
+            "officer": "Dwight Kurt Schrute III",
+            "filename": "dwight-schrute-electricity-bill.pdf"
+          }
+        ],
+        "channel": "web-portal",
+        "submittedAt": "2026-04-23T10:30:00Z"
+      }
+    }
+  },
+  "serviceTasks": {
+    "create-onboarding-case": {
+      "_description": "Creates an internal case record for tracking the onboarding",
+      "_bpmnElement": "task_create_case",
+      "input": {
+        "applicationId": "B2B-2026-00142",
+        "companyName": "Sabre Dunder Mifflin Ltd",
+        "businessId": "14876523",
+        "companyCountry": "GB",
+        "submittedAt": "2026-04-23T10:30:00Z"
+      },
+      "output": {
+        "caseId": "CASE-2026-00142",
+        "caseStatus": "OPEN",
+        "createdAt": "2026-04-23T10:30:01Z"
+      }
+    },
+    "send-document-request": {
+      "_description": "Sends email to customer listing required documents based on risk tier. Also used for RFI after exception review.",
+      "_bpmnElement": "task_request_docs / task_send_rfi",
+      "input": {
+        "applicationId": "B2B-2026-00142",
+        "companyName": "Sabre Dunder Mifflin Ltd",
+        "contactEmail": "dwight.schrute@sabredundermifflin.co.uk",
+        "requiredDocuments": "company_registration,articles_of_association,beneficial_ownership,proof_of_identity_all_officers,proof_of_address_all_officers,financial_statements,source_of_funds",
+        "riskTier": {
+          "checkLevel": "STANDARD"
+        },
+        "deadlineDays": 14,
+        "customMessage": null
+      },
+      "output": {
+        "notificationId": "NOT-a1b2c3d4",
+        "status": "SENT",
+        "channel": "email",
+        "sentAt": "2026-04-23T10:30:05Z"
+      }
+    },
+    "validate-documents-rule-based": {
+      "_description": "Rule-based validation of submitted documents: checks expiry dates, recency, completeness, name matching",
+      "_bpmnElement": "task_validate_docs",
+      "input": {
+        "applicationId": "B2B-2026-00142",
+        "submittedDocuments": [
+          {
+            "type": "articles_of_association",
+            "filename": "sabre-dunder-mifflin-articles-of-incorporation.pdf"
+          },
+          {
+            "type": "proof_of_identity",
+            "officer": "James Duncan Halpert",
+            "filename": "james-halpert-passport.pdf"
+          },
+          {
+            "type": "proof_of_identity",
+            "officer": "Dwight Kurt Schrute III",
+            "filename": "dwight-schrute-passport.pdf"
+          },
+          {
+            "type": "proof_of_address",
+            "officer": "James Duncan Halpert",
+            "filename": "james-halpert-electricity-bill.pdf"
+          },
+          {
+            "type": "proof_of_address",
+            "officer": "Dwight Kurt Schrute III",
+            "filename": "dwight-schrute-electricity-bill.pdf"
+          }
+        ],
+        "requiredDocuments": "company_registration,articles_of_association,beneficial_ownership,proof_of_identity_all_officers,proof_of_address_all_officers,financial_statements,source_of_funds",
+        "officers": [
+          {
+            "name": "Dwight Kurt Schrute III",
+            "role": "CEO"
+          },
+          {
+            "name": "James Duncan Halpert",
+            "role": "CFO"
+          }
+        ]
+      },
+      "output": {
+        "documentValidationResults": {
+          "status": "PARTIAL",
+          "validDocuments": [
+            {
+              "type": "articles_of_association",
+              "status": "VALID",
+              "details": "UK Companies House filing, company active"
+            },
+            {
+              "type": "proof_of_identity",
+              "officer": "James Duncan Halpert",
+              "status": "VALID",
+              "details": "US passport, expires 2032"
+            },
+            {
+              "type": "proof_of_address",
+              "officer": "James Duncan Halpert",
+              "status": "VALID",
+              "details": "PPL Electric bill, dated Mar 2026"
+            },
+            {
+              "type": "proof_of_address",
+              "officer": "Dwight Kurt Schrute III",
+              "status": "VALID",
+              "details": "PPL Electric bill, dated Mar 2026"
+            }
+          ],
+          "invalidDocuments": [
+            {
+              "type": "proof_of_identity",
+              "officer": "Dwight Kurt Schrute III",
+              "status": "EXPIRED",
+              "details": "Afghan passport expired 09 Jun 2023"
+            }
+          ],
+          "missingDocuments": [
+            "company_registration",
+            "beneficial_ownership",
+            "financial_statements",
+            "source_of_funds"
+          ]
+        }
+      }
+    },
+    "call-sanctions-api": {
+      "_description": "Screens company + each officer against EU, UN, OFAC sanctions lists",
+      "_bpmnElement": "task_sanctions",
+      "input": {
+        "entities": [
+          {
+            "type": "company",
+            "name": "Sabre Dunder Mifflin Ltd",
+            "country": "GB",
+            "businessId": "14876523"
+          },
+          {
+            "type": "individual",
+            "name": "Dwight Kurt Schrute III",
+            "nationality": "AF",
+            "dateOfBirth": "1970-01-20"
+          },
+          {
+            "type": "individual",
+            "name": "James Duncan Halpert",
+            "nationality": "US",
+            "dateOfBirth": "1978-10-01"
+          }
+        ]
+      },
+      "output": {
+        "screeningResults": {
+          "sanctionsOutcome": "CLEAR",
+          "screenings": [
+            {
+              "entity": "Sabre Dunder Mifflin Ltd",
+              "outcome": "CLEAR",
+              "matchCount": 0,
+              "lists": [
+                "EU Consolidated",
+                "UN Security Council",
+                "OFAC SDN"
+              ],
+              "screenedAt": "2026-04-23T10:31:00Z"
+            },
+            {
+              "entity": "Dwight Kurt Schrute III",
+              "outcome": "CLEAR",
+              "matchCount": 0,
+              "lists": [
+                "EU Consolidated",
+                "UN Security Council",
+                "OFAC SDN"
+              ],
+              "screenedAt": "2026-04-23T10:31:02Z"
+            },
+            {
+              "entity": "James Duncan Halpert",
+              "outcome": "CLEAR",
+              "matchCount": 0,
+              "lists": [
+                "EU Consolidated",
+                "UN Security Council",
+                "OFAC SDN"
+              ],
+              "screenedAt": "2026-04-23T10:31:04Z"
+            }
+          ]
+        }
+      }
+    },
+    "call-pep-screening-api": {
+      "_description": "Screens each officer/beneficial owner for Politically Exposed Person status",
+      "_bpmnElement": "task_pep",
+      "input": {
+        "persons": [
+          {
+            "name": "Dwight Kurt Schrute III",
+            "nationality": "AF",
+            "dateOfBirth": "1970-01-20"
+          },
+          {
+            "name": "James Duncan Halpert",
+            "nationality": "US",
+            "dateOfBirth": "1978-10-01"
+          }
+        ]
+      },
+      "output": {
+        "screeningResults": {
+          "pepOutcome": "CLEAR",
+          "pepFound": false,
+          "screenings": [
+            {
+              "person": "Dwight Kurt Schrute III",
+              "outcome": "CLEAR",
+              "matches": []
+            },
+            {
+              "person": "James Duncan Halpert",
+              "outcome": "CLEAR",
+              "matches": []
+            }
+          ]
+        }
+      }
+    },
+    "call-adverse-media-api": {
+      "_description": "Screens company + officers against news/media databases (STANDARD and EDD only)",
+      "_bpmnElement": "task_adverse_media",
+      "input": {
+        "entities": [
+          {
+            "type": "company",
+            "name": "Sabre Dunder Mifflin Ltd"
+          },
+          {
+            "type": "individual",
+            "name": "Dwight Kurt Schrute III"
+          },
+          {
+            "type": "individual",
+            "name": "James Duncan Halpert"
+          }
+        ]
+      },
+      "output": {
+        "screeningResults": {
+          "adverseMediaOutcome": "CLEAR",
+          "articles": []
+        }
+      }
+    },
+    "query-trade-register": {
+      "_description": "Verifies company against official trade register (UK Companies House). Also used by the exception agent's fetch-registry tool.",
+      "_bpmnElement": "task_registry / tool_fetch_registry",
+      "input": {
+        "businessId": "14876523",
+        "country": "GB"
+      },
+      "output": {
+        "registryData": {
+          "companyName": "SABRE DUNDER MIFFLIN LTD",
+          "companyNumber": "14876523",
+          "status": "Active",
+          "type": "Private limited by shares",
+          "registeredAddress": "Sabre House, 42 Brunel Way, Slough Trading Estate, Slough, Berkshire SL1 1XP",
+          "incorporationDate": "2024-03-15",
+          "sicCodes": [
+            "17120",
+            "46490"
+          ],
+          "directors": [
+            {
+              "name": "SCHRUTE, Dwight Kurt",
+              "role": "Director",
+              "appointedOn": "2024-03-15",
+              "nationality": "Afghan"
+            },
+            {
+              "name": "HALPERT, James Duncan",
+              "role": "Director",
+              "appointedOn": "2024-03-15",
+              "nationality": "American"
+            }
+          ],
+          "personsWithSignificantControl": [
+            {
+              "name": "Dwight Kurt Schrute III",
+              "control": "ownership-of-shares-50-to-75-percent"
+            },
+            {
+              "name": "James Duncan Halpert",
+              "control": "ownership-of-shares-25-to-50-percent"
+            }
+          ],
+          "lastAccountsFiled": "2025-03-31",
+          "lastConfirmationStatement": "2025-03-15",
+          "source": "Companies House",
+          "fetchedAt": "2026-04-23T10:32:00Z"
+        }
+      }
+    },
+    "analyze-ubo-chain": {
+      "_description": "Traces the full UBO ownership chain (EDD only)",
+      "_bpmnElement": "task_ubo_chain",
+      "input": {
+        "companyName": "Sabre Dunder Mifflin Ltd",
+        "businessId": "14876523",
+        "country": "GB",
+        "declaredBeneficialOwners": [
+          {
+            "name": "Dwight Kurt Schrute III",
+            "ownership": "60%"
+          },
+          {
+            "name": "James Duncan Halpert",
+            "ownership": "40%"
+          }
+        ]
+      },
+      "output": {
+        "uboChain": {
+          "company": "Sabre Dunder Mifflin Ltd",
+          "layers": 1,
+          "ultimateBeneficialOwners": [
+            {
+              "name": "Dwight Kurt Schrute III",
+              "ownership": "60%",
+              "type": "natural_person",
+              "verified": true
+            },
+            {
+              "name": "James Duncan Halpert",
+              "ownership": "40%",
+              "type": "natural_person",
+              "verified": true
+            }
+          ],
+          "complexityScore": "LOW",
+          "redFlags": [],
+          "nomineeDirectorsDetected": false,
+          "shellCompanyIndicators": false
+        }
+      }
+    },
+    "verify-source-of-wealth": {
+      "_description": "Verifies declared source of wealth against financial statements and public records (EDD only)",
+      "_bpmnElement": "task_source_of_wealth",
+      "input": {
+        "companyName": "Sabre Dunder Mifflin Ltd",
+        "businessId": "14876523",
+        "declaredTurnover": 2400000,
+        "beneficialOwners": [
+          {
+            "name": "Dwight Kurt Schrute III",
+            "ownership": "60%"
+          },
+          {
+            "name": "James Duncan Halpert",
+            "ownership": "40%"
+          }
+        ]
+      },
+      "output": {
+        "sourceOfWealthVerified": true,
+        "verificationDetails": "Turnover of GBP 2.4M consistent with Companies House annual accounts (GBP 2.38M reported). Paper/office supplies distribution business with stable revenue over 2 years.",
+        "discrepancies": []
+      }
+    },
+    "approve-onboarding": {
+      "_description": "Auto-approves basic product applications that passed all checks cleanly",
+      "_bpmnElement": "task_auto_approve",
+      "input": {
+        "applicationId": "B2B-2026-00142",
+        "companyName": "Sabre Dunder Mifflin Ltd",
+        "businessId": "14876523",
+        "productsRequested": "current_account",
+        "assessment": {
+          "result": "CLEAN_PASS"
+        }
+      },
+      "output": {
+        "approvalId": "APR-2026-00142",
+        "status": "APPROVED",
+        "approvedProducts": [
+          "current_account"
+        ],
+        "approvedAt": "2026-04-23T10:35:00Z",
+        "method": "auto-approved"
+      }
+    },
+    "search-internal-case-history": {
+      "_description": "Searches OP's internal records for prior cases involving this company or officers (exception agent tool)",
+      "_bpmnElement": "tool_case_history",
+      "input": {
+        "companyName": "Sabre Dunder Mifflin Ltd",
+        "businessId": "14876523",
+        "officers": [
+          "Dwight Kurt Schrute III",
+          "James Duncan Halpert"
+        ]
+      },
+      "output": {
+        "priorCases": [],
+        "existingRelationships": [],
+        "previousApplications": [],
+        "message": "No prior cases or existing relationships found for this company or its officers."
+      }
+    },
+    "retrieve-compliance-policy": {
+      "_description": "Looks up the relevant compliance policy section for the exception type (exception agent tool)",
+      "_bpmnElement": "tool_policy_lookup",
+      "input": {
+        "exceptionType": "EXPIRED_DOCUMENT",
+        "documentType": "proof_of_identity",
+        "country": "AF",
+        "riskTier": "STANDARD"
+      },
+      "output": {
+        "policyText": "Section 4.2.3 \u2014 Expired Identity Documents: An expired identity document cannot be accepted as valid proof of identity. The customer must be requested to provide a current, unexpired identity document. For officers with nationality from high-risk jurisdictions (per Annex II of the EU AML Directive), the replacement document must be verified against the issuing authority where possible. If the officer cannot provide a valid replacement within 30 days, the application must be referred to senior compliance.",
+        "policyReference": "OP-KYC-POLICY-v4.1, Section 4.2.3",
+        "mandatoryActions": [
+          "Request replacement document",
+          "Verify against issuing authority for high-risk nationality",
+          "30-day deadline for replacement"
+        ]
+      }
+    },
+    "draft-customer-outreach": {
+      "_description": "Drafts a professional email to the customer requesting missing/replacement documents (exception agent tool)",
+      "_bpmnElement": "tool_prepare_outreach",
+      "input": {
+        "companyName": "Sabre Dunder Mifflin Ltd",
+        "contactName": "Dwight Kurt Schrute III",
+        "contactEmail": "dwight.schrute@sabredundermifflin.co.uk",
+        "issues": [
+          {
+            "type": "EXPIRED_DOCUMENT",
+            "detail": "Passport for Dwight Kurt Schrute III expired 09 Jun 2023"
+          },
+          {
+            "type": "MISSING_DOCUMENT",
+            "detail": "Company registration certificate not provided"
+          },
+          {
+            "type": "MISSING_DOCUMENT",
+            "detail": "Financial statements not provided"
+          },
+          {
+            "type": "MISSING_DOCUMENT",
+            "detail": "Source of funds documentation not provided"
+          },
+          {
+            "type": "MISSING_DOCUMENT",
+            "detail": "Beneficial ownership declaration not provided"
+          }
+        ],
+        "deadlineDays": 14
+      },
+      "output": {
+        "outreachSubject": "Sabre Dunder Mifflin Ltd \u2014 Additional Documents Required for Account Opening (Ref: B2B-2026-00142)",
+        "outreachText": "Dear Mr Schrute,\n\nThank you for your application to open an account with OP Financial Group.\n\nFollowing our initial review, we require the following before we can proceed:\n\n1. A valid, unexpired passport or national identity card for Dwight Kurt Schrute III (the document submitted expired on 9 June 2023).\n2. Company registration certificate (Certificate of Incorporation from Companies House).\n3. Most recent audited or management financial statements for Sabre Dunder Mifflin Ltd.\n4. Source of funds documentation demonstrating the origin of funds to be used in the business relationship.\n5. Beneficial ownership declaration confirming the ultimate beneficial owners of the company.\n\nPlease submit these documents within 14 days (by 7 May 2026) via our secure upload portal. If you have any questions, please contact your relationship manager.\n\nKind regards,\nOP Financial Group \u2014 Business Onboarding Team",
+        "draftedAt": "2026-04-23T10:36:00Z"
+      }
+    },
+    "produce-investigation-recommendation": {
+      "_description": "Agent's final action \u2014 produces a structured recommendation for the human reviewer (exception agent tool)",
+      "_bpmnElement": "tool_recommendation",
+      "input": {
+        "applicationId": "B2B-2026-00142",
+        "investigationFindings": {
+          "registryDataVerified": true,
+          "priorCasesFound": false,
+          "policyRetrieved": true,
+          "outreachDrafted": true,
+          "exceptions": [
+            "Dwight Schrute passport expired (Afghan-issued, expired Jun 2023)",
+            "Missing: company registration, financial statements, source of funds, beneficial ownership declaration"
+          ]
+        }
+      },
+      "output": {
+        "recommendation": {
+          "decision": "REQUEST_MORE_INFO",
+          "summary": "The application for Sabre Dunder Mifflin Ltd has two categories of exceptions: (1) Dwight Schrute's Afghan passport is expired since June 2023, and (2) several required documents are missing. The company is verified as active on Companies House with a clean record. No prior cases exist in OP's systems. No sanctions or PEP hits. The registry data matches the declared information. Recommendation: request the customer to provide a valid replacement identity document for Mr Schrute and the missing documents. The Afghan nationality of the CEO is noted but does not by itself trigger rejection \u2014 per policy section 4.2.3, a valid replacement document must be obtained and verified.",
+          "evidence": [
+            "Companies House registry: company 14876523, status Active, incorporated 15 Mar 2024",
+            "No prior OP cases for company or officers",
+            "Passport AF-0098712 expired 09 Jun 2023 (over 2 years expired)",
+            "Policy OP-KYC-POLICY-v4.1 Section 4.2.3: expired ID requires replacement within 30 days"
+          ],
+          "policyReference": "OP-KYC-POLICY-v4.1, Section 4.2.3 \u2014 Expired Identity Documents",
+          "outreachSubject": "Sabre Dunder Mifflin Ltd \u2014 Additional Documents Required for Account Opening (Ref: B2B-2026-00142)",
+          "outreachText": "Dear Mr Schrute,\n\nThank you for your application...[see draft-customer-outreach output above]",
+          "riskFactors": [
+            "CEO holds Afghan nationality (high-risk jurisdiction)",
+            "Expired identity document",
+            "Multiple missing documents"
+          ],
+          "mitigatingFactors": [
+            "UK-incorporated company",
+            "Clean sanctions/PEP screening",
+            "Company verified on Companies House",
+            "No prior adverse cases"
+          ]
+        },
+        "investigationComplete": true
+      }
+    },
+    "send-customer-notification": {
+      "_description": "Sends rejection or timeout notification to the customer",
+      "_bpmnElement": "task_reject_notify / task_timeout_reject",
+      "input": {
+        "applicationId": "B2B-2026-00142",
+        "companyName": "Sabre Dunder Mifflin Ltd",
+        "contactEmail": "dwight.schrute@sabredundermifflin.co.uk",
+        "type": "rejection",
+        "subject": "Application Update \u2014 Sabre Dunder Mifflin Ltd (Ref: B2B-2026-00142)",
+        "message": "We regret to inform you that your application for business banking services has not been approved at this time."
+      },
+      "output": {
+        "notificationId": "NOT-x9y8z7w6",
+        "status": "SENT",
+        "channel": "email",
+        "sentAt": "2026-04-23T11:00:00Z"
+      }
+    },
+    "provision-b2b-accounts": {
+      "_description": "Provisions the approved accounts and products in the core banking system",
+      "_bpmnElement": "task_provision",
+      "input": {
+        "applicationId": "B2B-2026-00142",
+        "companyName": "Sabre Dunder Mifflin Ltd",
+        "businessId": "14876523",
+        "approvedProducts": [
+          "business_loan"
+        ],
+        "complianceDecision": "APPROVED",
+        "creditConditions": "Loan facility up to GBP 150,000. Quarterly financial reporting required."
+      },
+      "output": {
+        "customerId": "FI-BIZ-01423650",
+        "accounts": [
+          {
+            "type": "current_account",
+            "iban": "FI21 5000 0180 1423 65",
+            "currency": "GBP",
+            "status": "ACTIVE"
+          }
+        ],
+        "products": [
+          {
+            "type": "business_loan",
+            "facilityId": "BL-2026-00142",
+            "limit": 150000,
+            "currency": "GBP",
+            "status": "ACTIVE"
+          }
+        ],
+        "provisionedAt": "2026-04-23T14:00:00Z"
+      }
+    },
+    "send-welcome-pack": {
+      "_description": "Sends welcome materials and onboarding instructions to the new customer",
+      "_bpmnElement": "task_welcome",
+      "input": {
+        "applicationId": "B2B-2026-00142",
+        "customerId": "FI-BIZ-01423650",
+        "companyName": "Sabre Dunder Mifflin Ltd",
+        "contactEmail": "dwight.schrute@sabredundermifflin.co.uk",
+        "approvedProducts": [
+          "business_loan"
+        ],
+        "accounts": [
+          {
+            "type": "current_account",
+            "iban": "FI21 5000 0180 1423 65"
+          }
+        ]
+      },
+      "output": {
+        "notificationId": "NOT-w1e2l3c4",
+        "status": "SENT",
+        "channel": "email",
+        "sentAt": "2026-04-23T14:01:00Z",
+        "includesDigitalOnboarding": true,
+        "portalAccessUrl": "https://business.op.fi/onboarding/B2B-2026-00142"
+      }
+    },
+    "record-withdrawal": {
+      "_description": "Records that the customer withdrew their application (event subprocess)",
+      "_bpmnElement": "task_record_withdrawal",
+      "input": {
+        "applicationId": "B2B-2026-00142",
+        "reason": "Customer decided to go with another provider",
+        "withdrawnAt": "2026-04-25T09:00:00Z"
+      },
+      "output": {
+        "recordId": "REC-w1t2h3d4",
+        "status": "RECORDED",
+        "caseStatus": "WITHDRAWN",
+        "storedAt": "2026-04-25T09:00:01Z"
+      }
+    }
+  },
+  "messageCorrelation": {
+    "_description": "Messages that can be sent mid-process to trigger catch events",
+    "documentsUploaded": {
+      "_description": "POST /v2/messages/publication \u2014 customer uploads documents, unblocks the waiting catch event",
+      "_bpmnElement": "evt_docs_received / evt_rfi_response",
+      "request": {
+        "name": "msg-b2b-documents-uploaded",
+        "correlationKey": "B2B-2026-00142",
+        "variables": {
+          "submittedDocuments": [
+            {
+              "type": "articles_of_association",
+              "filename": "sabre-dunder-mifflin-articles-of-incorporation.pdf"
+            },
+            {
+              "type": "proof_of_identity",
+              "officer": "Dwight Kurt Schrute III",
+              "filename": "dwight-schrute-passport-renewed.pdf"
+            },
+            {
+              "type": "proof_of_identity",
+              "officer": "James Duncan Halpert",
+              "filename": "james-halpert-passport.pdf"
+            },
+            {
+              "type": "proof_of_address",
+              "officer": "James Duncan Halpert",
+              "filename": "james-halpert-electricity-bill.pdf"
+            },
+            {
+              "type": "proof_of_address",
+              "officer": "Dwight Kurt Schrute III",
+              "filename": "dwight-schrute-electricity-bill.pdf"
+            },
+            {
+              "type": "financial_statements",
+              "filename": "sdm-annual-accounts-2025.pdf"
+            },
+            {
+              "type": "source_of_funds",
+              "filename": "sdm-source-of-funds-declaration.pdf"
+            },
+            {
+              "type": "beneficial_ownership",
+              "filename": "sdm-psc-declaration.pdf"
+            },
+            {
+              "type": "company_registration",
+              "filename": "sdm-certificate-of-incorporation.pdf"
+            }
+          ],
+          "uploadedAt": "2026-04-28T15:30:00Z"
+        }
+      }
+    },
+    "customerWithdrawal": {
+      "_description": "POST /v2/messages/publication \u2014 customer withdraws application, triggers interrupting event subprocess",
+      "_bpmnElement": "evt_withdraw (sub_withdrawal)",
+      "request": {
+        "name": "msg-b2b-withdrawal",
+        "correlationKey": "B2B-2026-00142",
+        "variables": {
+          "reason": "Customer decided to go with another provider",
+          "withdrawnAt": "2026-04-25T09:00:00Z"
+        }
+      }
+    }
+  },
+  "dmnInputs": {
+    "_description": "Variables consumed by the two DMN tables in this process",
+    "dmn-b2b-risk-tier": {
+      "_description": "Determines SIMPLIFIED / STANDARD / EDD based on company profile and products",
+      "input": {
+        "companyCountry": "GB",
+        "industry": "import_export",
+        "annualTurnover": 2400000,
+        "productsRequested": "business_loan"
+      },
+      "expectedOutput": {
+        "checkLevel": "STANDARD",
+        "requiredDocuments": "company_registration,articles_of_association,beneficial_ownership,proof_of_identity_all_officers,proof_of_address_all_officers,financial_statements,source_of_funds"
+      }
+    },
+    "dmn-b2b-assessment": {
+      "_description": "Classifies screening + doc results into CLEAN_PASS / EXCEPTION / HARD_REJECT. Now has 4 inputs (removed analystApproval). Added exceptionType output.",
+      "input": {
+        "screeningOutcome": "CLEAR",
+        "pepFound": false,
+        "documentValidationStatus": "PARTIAL",
+        "overallRiskRating": "MEDIUM"
+      },
+      "expectedOutput": {
+        "result": "EXCEPTION",
+        "exceptionType": "DOCUMENT_ISSUES",
+        "exceptionDetails": "Document validation found issues \u2014 expired, invalid, or missing documents"
+      }
+    }
+  }
+}

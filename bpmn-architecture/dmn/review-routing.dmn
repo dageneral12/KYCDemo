@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+             xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/"
+             xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
+             xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+             id="Definitions_ReviewRouting"
+             name="Review Routing"
+             namespace="http://camunda.org/schema/1.0/dmn"
+             modeler:executionPlatform="Camunda Cloud"
+             modeler:executionPlatformVersion="8.6.0">
+
+  <decision id="dmn-review-routing" name="Determine Review Path">
+    <decisionTable id="dt-review-routing" hitPolicy="FIRST">
+
+      <input id="input_riskLevel" label="Risk Level">
+        <inputExpression id="ie_riskLevel" typeRef="string"><text>riskLevel</text></inputExpression>
+      </input>
+      <input id="input_screeningOutcome" label="Screening Outcome">
+        <inputExpression id="ie_screeningOutcome" typeRef="string"><text>screeningOutcome</text></inputExpression>
+      </input>
+      <input id="input_inconsistenciesFound" label="Inconsistencies Found">
+        <inputExpression id="ie_inconsistenciesFound" typeRef="boolean"><text>inconsistenciesFound</text></inputExpression>
+      </input>
+
+      <output id="output_requiresReview" label="Requires Manual Review" name="requiresManualReview" typeRef="boolean" />
+      <output id="output_reviewLevel" label="Review Level" name="reviewLevel" typeRef="string" />
+      <output id="output_sla" label="Review SLA (hours)" name="reviewSlaHours" typeRef="number" />
+
+      <!-- Confirmed sanctions hit → Head of Compliance -->
+      <rule id="rr_sanctions_hit">
+        <inputEntry id="rr1_risk"><text></text></inputEntry>
+        <inputEntry id="rr1_screen"><text>"HIT_CONFIRMED"</text></inputEntry>
+        <inputEntry id="rr1_incon"><text></text></inputEntry>
+        <outputEntry id="rr1_req"><text>true</text></outputEntry>
+        <outputEntry id="rr1_level"><text>"HEAD_OF_COMPLIANCE"</text></outputEntry>
+        <outputEntry id="rr1_sla"><text>4</text></outputEntry>
+      </rule>
+
+      <!-- High risk → Senior reviewer -->
+      <rule id="rr_high_risk">
+        <inputEntry id="rr2_risk"><text>"HIGH"</text></inputEntry>
+        <inputEntry id="rr2_screen"><text></text></inputEntry>
+        <inputEntry id="rr2_incon"><text></text></inputEntry>
+        <outputEntry id="rr2_req"><text>true</text></outputEntry>
+        <outputEntry id="rr2_level"><text>"SENIOR"</text></outputEntry>
+        <outputEntry id="rr2_sla"><text>24</text></outputEntry>
+      </rule>
+
+      <!-- Medium risk → Standard reviewer -->
+      <rule id="rr_medium_risk">
+        <inputEntry id="rr3_risk"><text>"MEDIUM"</text></inputEntry>
+        <inputEntry id="rr3_screen"><text></text></inputEntry>
+        <inputEntry id="rr3_incon"><text></text></inputEntry>
+        <outputEntry id="rr3_req"><text>true</text></outputEntry>
+        <outputEntry id="rr3_level"><text>"STANDARD"</text></outputEntry>
+        <outputEntry id="rr3_sla"><text>48</text></outputEntry>
+      </rule>
+
+      <!-- Inconsistencies detected at any risk → Standard reviewer -->
+      <rule id="rr_inconsistencies">
+        <inputEntry id="rr4_risk"><text></text></inputEntry>
+        <inputEntry id="rr4_screen"><text></text></inputEntry>
+        <inputEntry id="rr4_incon"><text>true</text></inputEntry>
+        <outputEntry id="rr4_req"><text>true</text></outputEntry>
+        <outputEntry id="rr4_level"><text>"STANDARD"</text></outputEntry>
+        <outputEntry id="rr4_sla"><text>48</text></outputEntry>
+      </rule>
+
+      <!-- Low risk, clear screening, no issues → No review needed -->
+      <rule id="rr_default_clear">
+        <inputEntry id="rr5_risk"><text></text></inputEntry>
+        <inputEntry id="rr5_screen"><text></text></inputEntry>
+        <inputEntry id="rr5_incon"><text></text></inputEntry>
+        <outputEntry id="rr5_req"><text>false</text></outputEntry>
+        <outputEntry id="rr5_level"><text></text></outputEntry>
+        <outputEntry id="rr5_sla"><text></text></outputEntry>
+      </rule>
+
+    </decisionTable>
+  </decision>
+
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="DMNDiagram_ReviewRouting">
+      <dmndi:DMNShape id="Shape_review_routing" dmnElementRef="dmn-review-routing">
+        <dc:Bounds x="160" y="80" width="180" height="80" />
+      </dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+
+</definitions>

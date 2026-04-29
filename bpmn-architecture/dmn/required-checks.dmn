@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+             xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/"
+             xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
+             xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+             id="Definitions_RequiredChecks"
+             name="Required Checks"
+             namespace="http://camunda.org/schema/1.0/dmn"
+             modeler:executionPlatform="Camunda Cloud"
+             modeler:executionPlatformVersion="8.6.0">
+
+  <decision id="dmn-required-checks" name="Determine Required Compliance Checks">
+    <decisionTable id="dt-required-checks" hitPolicy="FIRST">
+
+      <input id="i_riskLevel" label="Risk Level"><inputExpression typeRef="string"><text>riskLevel</text></inputExpression></input>
+      <input id="i_kycScope" label="KYC Scope"><inputExpression typeRef="string"><text>kycScope</text></inputExpression></input>
+
+      <output id="o_sanctions" label="Sanctions Screening" name="requiresSanctionsScreening" typeRef="boolean" />
+      <output id="o_docs" label="Document Collection" name="requiresDocumentCollection" typeRef="boolean" />
+      <output id="o_pep" label="PEP Check" name="requiresPepCheck" typeRef="boolean" />
+      <output id="o_adverse" label="Adverse Media" name="requiresAdverseMedia" typeRef="boolean" />
+      <output id="o_sof" label="Source of Funds" name="requiresSourceOfFunds" typeRef="boolean" />
+
+      <rule id="rc_r1">
+        <description>High risk, full scope — all checks</description>
+        <inputEntry><text>"HIGH"</text></inputEntry>
+        <inputEntry><text>"FULL"</text></inputEntry>
+        <outputEntry><text>true</text></outputEntry>
+        <outputEntry><text>true</text></outputEntry>
+        <outputEntry><text>true</text></outputEntry>
+        <outputEntry><text>true</text></outputEntry>
+        <outputEntry><text>true</text></outputEntry>
+      </rule>
+
+      <rule id="rc_r2">
+        <description>Medium risk, full scope — sanctions, docs, PEP</description>
+        <inputEntry><text>"MEDIUM"</text></inputEntry>
+        <inputEntry><text>"FULL"</text></inputEntry>
+        <outputEntry><text>true</text></outputEntry>
+        <outputEntry><text>true</text></outputEntry>
+        <outputEntry><text>true</text></outputEntry>
+        <outputEntry><text>false</text></outputEntry>
+        <outputEntry><text>false</text></outputEntry>
+      </rule>
+
+      <rule id="rc_r3">
+        <description>Low risk, full scope — sanctions and PEP only</description>
+        <inputEntry><text>"LOW"</text></inputEntry>
+        <inputEntry><text>"FULL"</text></inputEntry>
+        <outputEntry><text>true</text></outputEntry>
+        <outputEntry><text>false</text></outputEntry>
+        <outputEntry><text>true</text></outputEntry>
+        <outputEntry><text>false</text></outputEntry>
+        <outputEntry><text>false</text></outputEntry>
+      </rule>
+
+      <rule id="rc_r4">
+        <description>Any risk, simplified scope — sanctions only</description>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>"SIMPLIFIED"</text></inputEntry>
+        <outputEntry><text>true</text></outputEntry>
+        <outputEntry><text>false</text></outputEntry>
+        <outputEntry><text>false</text></outputEntry>
+        <outputEntry><text>false</text></outputEntry>
+        <outputEntry><text>false</text></outputEntry>
+      </rule>
+
+      <rule id="rc_r5">
+        <description>Default fallback — sanctions minimum</description>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>true</text></outputEntry>
+        <outputEntry><text>false</text></outputEntry>
+        <outputEntry><text>false</text></outputEntry>
+        <outputEntry><text>false</text></outputEntry>
+        <outputEntry><text>false</text></outputEntry>
+      </rule>
+
+    </decisionTable>
+  </decision>
+
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram><dmndi:DMNShape dmnElementRef="dmn-required-checks"><dc:Bounds x="160" y="80" width="180" height="80" /></dmndi:DMNShape></dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

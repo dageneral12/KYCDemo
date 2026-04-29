@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+             xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/"
+             xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
+             xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+             id="Definitions_DocumentRequirements"
+             name="Document Requirements"
+             namespace="http://camunda.org/schema/1.0/dmn"
+             modeler:executionPlatform="Camunda Cloud"
+             modeler:executionPlatformVersion="8.6.0">
+
+  <decision id="dmn-document-requirements" name="Determine Document Requirements">
+    <decisionTable id="dt-document-requirements" hitPolicy="FIRST">
+
+      <input id="i_requestType" label="Request Type"><inputExpression typeRef="string"><text>requestType</text></inputExpression></input>
+      <input id="i_persona" label="Persona"><inputExpression typeRef="string"><text>persona</text></inputExpression></input>
+      <input id="i_riskLevel" label="Risk Level"><inputExpression typeRef="string"><text>riskLevel</text></inputExpression></input>
+      <input id="i_changeType" label="Change Type"><inputExpression typeRef="string"><text>changeType</text></inputExpression></input>
+
+      <output id="o_docs" label="Required Documents" name="requiredDocuments" typeRef="string" />
+      <output id="o_deadline" label="Deadline (days)" name="documentDeadlineDays" typeRef="number" />
+
+      <!-- Loan — retail -->
+      <rule id="dr_r1">
+        <inputEntry><text>"loan-application"</text></inputEntry>
+        <inputEntry><text>"retail"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"proof_of_income,proof_of_identity"</text></outputEntry>
+        <outputEntry><text>14</text></outputEntry>
+      </rule>
+
+      <!-- Loan — business -->
+      <rule id="dr_r2">
+        <inputEntry><text>"loan-application"</text></inputEntry>
+        <inputEntry><text>"business"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"financial_statements,proof_of_registration,proof_of_identity,beneficial_ownership"</text></outputEntry>
+        <outputEntry><text>14</text></outputEntry>
+      </rule>
+
+      <!-- High-risk payment transfer -->
+      <rule id="dr_r3">
+        <inputEntry><text>"payment-transfer"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>"HIGH"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"source_of_funds,proof_of_identity"</text></outputEntry>
+        <outputEntry><text>7</text></outputEntry>
+      </rule>
+
+      <!-- Address change -->
+      <rule id="dr_r4">
+        <inputEntry><text>"customer-details-update"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>"address"</text></inputEntry>
+        <outputEntry><text>"proof_of_address"</text></outputEntry>
+        <outputEntry><text>14</text></outputEntry>
+      </rule>
+
+      <!-- Tax residency change -->
+      <rule id="dr_r5">
+        <inputEntry><text>"customer-details-update"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>"taxResidency"</text></inputEntry>
+        <outputEntry><text>"tax_residency_certificate,proof_of_identity"</text></outputEntry>
+        <outputEntry><text>21</text></outputEntry>
+      </rule>
+
+      <!-- Periodic refresh — business -->
+      <rule id="dr_r6">
+        <inputEntry><text>"periodic-refresh"</text></inputEntry>
+        <inputEntry><text>"business"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"financial_statements,beneficial_ownership,proof_of_registration"</text></outputEntry>
+        <outputEntry><text>21</text></outputEntry>
+      </rule>
+
+      <!-- Periodic refresh — retail -->
+      <rule id="dr_r7">
+        <inputEntry><text>"periodic-refresh"</text></inputEntry>
+        <inputEntry><text>"retail"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"proof_of_identity,proof_of_address"</text></outputEntry>
+        <outputEntry><text>21</text></outputEntry>
+      </rule>
+
+      <!-- Default -->
+      <rule id="dr_r8">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"proof_of_identity"</text></outputEntry>
+        <outputEntry><text>14</text></outputEntry>
+      </rule>
+
+    </decisionTable>
+  </decision>
+
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram><dmndi:DMNShape dmnElementRef="dmn-document-requirements"><dc:Bounds x="160" y="80" width="180" height="80" /></dmndi:DMNShape></dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

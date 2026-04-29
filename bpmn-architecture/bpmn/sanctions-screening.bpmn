@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+                  xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+                  id="Definitions_SanctionsScreening"
+                  targetNamespace="http://bpmn.io/schema/bpmn"
+                  modeler:executionPlatform="Camunda Cloud"
+                  modeler:executionPlatformVersion="8.6.0">
+
+  <bpmn:process id="sanctions-screening" name="Sanctions Screening" isExecutable="true">
+
+    <bpmn:startEvent id="start_screening" name="Screening started">
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <bpmn:serviceTask id="task_sanctions_api" name="Call sanctions list API">
+      <bpmn:extensionElements><zeebe:taskDefinition type="call-sanctions-api" retries="3" /></bpmn:extensionElements>
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <!-- Timer boundary: screening provider timeout -->
+    <bpmn:boundaryEvent id="boundary_sanctions_timeout" name="30 min timeout" cancelActivity="true" attachedToRef="task_sanctions_api">
+      <bpmn:timerEventDefinition><bpmn:timeDuration>PT30M</bpmn:timeDuration></bpmn:timerEventDefinition>
+      <bpmn:outgoing>f_timeout</bpmn:outgoing>
+    </bpmn:boundaryEvent>
+
+    <bpmn:serviceTask id="task_pep_api" name="Call PEP screening API">
+      <bpmn:extensionElements><zeebe:taskDefinition type="call-pep-screening-api" retries="3" /></bpmn:extensionElements>
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="task_adverse_media" name="Call adverse media API">
+      <bpmn:extensionElements><zeebe:taskDefinition type="call-adverse-media-api" retries="3" /></bpmn:extensionElements>
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="task_aggregate" name="Aggregate screening results">
+      <bpmn:extensionElements><zeebe:taskDefinition type="aggregate-screening-results" /></bpmn:extensionElements>
+      <bpmn:incoming>f4</bpmn:incoming>
+      <bpmn:outgoing>f5</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:exclusiveGateway id="gw_hits" name="Any hits?">
+      <bpmn:incoming>f5</bpmn:incoming>
+      <bpmn:outgoing>f6_hits</bpmn:outgoing>
+      <bpmn:outgoing>f6_clear</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:userTask id="task_review_hits" name="Review screening hits">
+      <bpmn:extensionElements>
+        <zeebe:assignmentDefinition candidateGroups="compliance-screening" />
+        <zeebe:formDefinition formKey="camunda-forms:bpmn:form-screening-hit-review" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>f6_hits</bpmn:incoming>
+      <bpmn:outgoing>f7_reviewed</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <!-- SLA on hit review -->
+    <bpmn:boundaryEvent id="boundary_review_sla" name="4h SLA" cancelActivity="false" attachedToRef="task_review_hits">
+      <bpmn:timerEventDefinition><bpmn:timeDuration>PT4H</bpmn:timeDuration></bpmn:timerEventDefinition>
+      <bpmn:outgoing>f_review_escalate</bpmn:outgoing>
+    </bpmn:boundaryEvent>
+
+    <bpmn:serviceTask id="task_escalate_review" name="Escalate screening review">
+      <bpmn:extensionElements><zeebe:taskDefinition type="escalate-sla-breach" /></bpmn:extensionElements>
+      <bpmn:incoming>f_review_escalate</bpmn:incoming>
+      <bpmn:outgoing>f_escalate_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="end_escalation_sent" name="Escalation sent">
+      <bpmn:incoming>f_escalate_end</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:serviceTask id="task_record" name="Record screening outcome">
+      <bpmn:extensionElements><zeebe:taskDefinition type="record-screening-outcome" /></bpmn:extensionElements>
+      <bpmn:incoming>f7_reviewed</bpmn:incoming>
+      <bpmn:incoming>f6_clear</bpmn:incoming>
+      <bpmn:outgoing>f8</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="end_screening_complete" name="Screening complete">
+      <bpmn:incoming>f8</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:endEvent id="end_screening_error" name="Screening error">
+      <bpmn:errorEventDefinition id="ErrDef_ScreeningError" errorRef="Error_ScreeningTimeout" />
+      <bpmn:incoming>f_timeout</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- Flows -->
+    <bpmn:sequenceFlow id="f1" sourceRef="start_screening" targetRef="task_sanctions_api" />
+    <bpmn:sequenceFlow id="f2" sourceRef="task_sanctions_api" targetRef="task_pep_api" />
+    <bpmn:sequenceFlow id="f3" sourceRef="task_pep_api" targetRef="task_adverse_media" />
+    <bpmn:sequenceFlow id="f4" sourceRef="task_adverse_media" targetRef="task_aggregate" />
+    <bpmn:sequenceFlow id="f5" sourceRef="task_aggregate" targetRef="gw_hits" />
+    <bpmn:sequenceFlow id="f6_hits" name="Hits found" sourceRef="gw_hits" targetRef="task_review_hits">
+      <bpmn:conditionExpression>= screeningHitCount > 0</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f6_clear" name="Clear" sourceRef="gw_hits" targetRef="task_record">
+      <bpmn:conditionExpression>= screeningHitCount = 0</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f7_reviewed" sourceRef="task_review_hits" targetRef="task_record" />
+    <bpmn:sequenceFlow id="f_review_escalate" sourceRef="boundary_review_sla" targetRef="task_escalate_review" />
+    <bpmn:sequenceFlow id="f_escalate_end" sourceRef="task_escalate_review" targetRef="end_escalation_sent" />
+    <bpmn:sequenceFlow id="f8" sourceRef="task_record" targetRef="end_screening_complete" />
+    <bpmn:sequenceFlow id="f_timeout" sourceRef="boundary_sanctions_timeout" targetRef="end_screening_error" />
+  </bpmn:process>
+
+  <bpmn:error id="Error_ScreeningTimeout" name="Screening Timeout" errorCode="SCREENING_TIMEOUT" />
+
+  <bpmndi:BPMNDiagram id="BPMNDiagram_SS">
+    <bpmndi:BPMNPlane id="BPMNPlane_SS" bpmnElement="sanctions-screening">
+      <bpmndi:BPMNShape id="SS_s" bpmnElement="start_screening"><dc:Bounds x="152" y="192" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SS_sa" bpmnElement="task_sanctions_api"><dc:Bounds x="240" y="170" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SS_bt" bpmnElement="boundary_sanctions_timeout"><dc:Bounds x="322" y="232" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SS_pa" bpmnElement="task_pep_api"><dc:Bounds x="390" y="170" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SS_am" bpmnElement="task_adverse_media"><dc:Bounds x="540" y="170" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SS_ag" bpmnElement="task_aggregate"><dc:Bounds x="690" y="170" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SS_gh" bpmnElement="gw_hits" isMarkerVisible="true"><dc:Bounds x="845" y="185" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SS_rh" bpmnElement="task_review_hits"><dc:Bounds x="950" y="100" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SS_brs" bpmnElement="boundary_review_sla"><dc:Bounds x="1032" y="162" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SS_er" bpmnElement="task_escalate_review"><dc:Bounds x="1080" y="190" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SS_ee" bpmnElement="end_escalation_sent"><dc:Bounds x="1222" y="212" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SS_rc" bpmnElement="task_record"><dc:Bounds x="1100" y="280" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SS_ec" bpmnElement="end_screening_complete"><dc:Bounds x="1252" y="302" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SS_ese" bpmnElement="end_screening_error"><dc:Bounds x="322" y="322" width="36" height="36" /></bpmndi:BPMNShape>
+      <!-- Edges -->
+      <bpmndi:BPMNEdge id="Se1" bpmnElement="f1"><di:waypoint x="188" y="210" /><di:waypoint x="240" y="210" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Se2" bpmnElement="f2"><di:waypoint x="340" y="210" /><di:waypoint x="390" y="210" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Se3" bpmnElement="f3"><di:waypoint x="490" y="210" /><di:waypoint x="540" y="210" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Se4" bpmnElement="f4"><di:waypoint x="640" y="210" /><di:waypoint x="690" y="210" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Se5" bpmnElement="f5"><di:waypoint x="790" y="210" /><di:waypoint x="845" y="210" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Se6h" bpmnElement="f6_hits"><di:waypoint x="870" y="185" /><di:waypoint x="870" y="140" /><di:waypoint x="950" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Se6c" bpmnElement="f6_clear"><di:waypoint x="870" y="235" /><di:waypoint x="870" y="320" /><di:waypoint x="1100" y="320" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Se7" bpmnElement="f7_reviewed"><di:waypoint x="1050" y="140" /><di:waypoint x="1150" y="140" /><di:waypoint x="1150" y="280" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Se_re" bpmnElement="f_review_escalate"><di:waypoint x="1050" y="198" /><di:waypoint x="1050" y="230" /><di:waypoint x="1080" y="230" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Se_ee" bpmnElement="f_escalate_end"><di:waypoint x="1180" y="230" /><di:waypoint x="1222" y="230" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Se8" bpmnElement="f8"><di:waypoint x="1200" y="320" /><di:waypoint x="1252" y="320" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Se_to" bpmnElement="f_timeout"><di:waypoint x="340" y="268" /><di:waypoint x="340" y="322" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

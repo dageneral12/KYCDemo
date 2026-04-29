@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+                  xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+                  id="Definitions_AdhocComplianceReview"
+                  targetNamespace="http://bpmn.io/schema/bpmn"
+                  modeler:executionPlatform="Camunda Cloud"
+                  modeler:executionPlatformVersion="8.6.0">
+
+  <bpmn:process id="adhoc-compliance-review" name="Ad-hoc Compliance Review" isExecutable="true">
+
+    <bpmn:startEvent id="start_adhoc" name="Ad-hoc review triggered">
+      <bpmn:messageEventDefinition id="MsgDef_AdhocTriggered" messageRef="Message_AdhocReviewTriggered" />
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <bpmn:serviceTask id="task_record_trigger" name="Record trigger reason and source">
+      <bpmn:extensionElements><zeebe:taskDefinition type="record-adhoc-trigger" /></bpmn:extensionElements>
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:callActivity id="call_kyc" name="KYC Evaluation">
+      <bpmn:extensionElements>
+        <zeebe:calledElement processId="kyc-evaluation" propagateAllChildVariables="false" />
+        <zeebe:ioMapping>
+          <zeebe:input source="= customerId" target="customerId" />
+          <zeebe:input source="= persona" target="persona" />
+          <zeebe:input source="= &quot;adhoc-review&quot;" target="requestType" />
+          <zeebe:input source="= {triggerReason: triggerReason, triggerSource: triggerSource}" target="formData" />
+        </zeebe:ioMapping>
+        <zeebe:ioMapping>
+          <zeebe:output source="= kycOutcome" target="kycOutcome" />
+          <zeebe:output source="= riskLevel" target="riskLevel" />
+          <zeebe:output source="= riskScore" target="riskScore" />
+          <zeebe:output source="= complianceDecision" target="complianceDecision" />
+          <zeebe:output source="= caseSummary" target="caseSummary" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+    </bpmn:callActivity>
+
+    <bpmn:userTask id="task_senior_assessment" name="Senior compliance assessment">
+      <bpmn:extensionElements>
+        <zeebe:assignmentDefinition candidateGroups="compliance-senior" />
+        <zeebe:formDefinition formKey="camunda-forms:bpmn:form-compliance-review" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:exclusiveGateway id="gw_outcome" name="Review outcome?">
+      <bpmn:incoming>f4</bpmn:incoming>
+      <bpmn:outgoing>f5_report</bpmn:outgoing>
+      <bpmn:outgoing>f5_no_action</bpmn:outgoing>
+      <bpmn:outgoing>f5_monitor</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <!-- SAR filing path -->
+    <bpmn:serviceTask id="task_prepare_sar" name="Prepare SAR/STR draft">
+      <bpmn:extensionElements><zeebe:taskDefinition type="prepare-sar-draft" /></bpmn:extensionElements>
+      <bpmn:incoming>f5_report</bpmn:incoming>
+      <bpmn:outgoing>f6_sar</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:userTask id="task_approve_sar" name="Review and approve SAR filing">
+      <bpmn:extensionElements>
+        <zeebe:assignmentDefinition candidateGroups="compliance-reporting" />
+        <zeebe:formDefinition formKey="camunda-forms:bpmn:form-sar-preparation" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>f6_sar</bpmn:incoming>
+      <bpmn:outgoing>f7_sar</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:serviceTask id="task_file_sar" name="File SAR with FIU">
+      <bpmn:extensionElements><zeebe:taskDefinition type="file-sar-with-fiu" /></bpmn:extensionElements>
+      <bpmn:incoming>f7_sar</bpmn:incoming>
+      <bpmn:outgoing>f8_sar</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <!-- Merge all paths -->
+    <bpmn:exclusiveGateway id="gw_final_merge">
+      <bpmn:incoming>f8_sar</bpmn:incoming>
+      <bpmn:incoming>f5_no_action</bpmn:incoming>
+      <bpmn:incoming>f5_monitor</bpmn:incoming>
+      <bpmn:outgoing>f9</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:serviceTask id="task_update_profile" name="Update customer risk profile">
+      <bpmn:extensionElements><zeebe:taskDefinition type="update-customer-risk-profile" /></bpmn:extensionElements>
+      <bpmn:incoming>f9</bpmn:incoming>
+      <bpmn:outgoing>f10</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="task_ai_summary" name="Generate case summary (AI)">
+      <bpmn:extensionElements><zeebe:taskDefinition type="ai-generate-case-summary" /></bpmn:extensionElements>
+      <bpmn:incoming>f10</bpmn:incoming>
+      <bpmn:outgoing>f11</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="end_complete" name="Ad-hoc review complete">
+      <bpmn:incoming>f11</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- Flows -->
+    <bpmn:sequenceFlow id="f1" sourceRef="start_adhoc" targetRef="task_record_trigger" />
+    <bpmn:sequenceFlow id="f2" sourceRef="task_record_trigger" targetRef="call_kyc" />
+    <bpmn:sequenceFlow id="f3" sourceRef="call_kyc" targetRef="task_senior_assessment" />
+    <bpmn:sequenceFlow id="f4" sourceRef="task_senior_assessment" targetRef="gw_outcome" />
+    <bpmn:sequenceFlow id="f5_report" name="Report to authorities" sourceRef="gw_outcome" targetRef="task_prepare_sar">
+      <bpmn:conditionExpression>= reviewOutcome = "REPORT_TO_AUTHORITIES"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f5_no_action" name="No action" sourceRef="gw_outcome" targetRef="gw_final_merge">
+      <bpmn:conditionExpression>= reviewOutcome = "NO_ACTION"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f5_monitor" name="Enhanced monitoring" sourceRef="gw_outcome" targetRef="gw_final_merge">
+      <bpmn:conditionExpression>= reviewOutcome = "ENHANCED_MONITORING"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f6_sar" sourceRef="task_prepare_sar" targetRef="task_approve_sar" />
+    <bpmn:sequenceFlow id="f7_sar" sourceRef="task_approve_sar" targetRef="task_file_sar" />
+    <bpmn:sequenceFlow id="f8_sar" sourceRef="task_file_sar" targetRef="gw_final_merge" />
+    <bpmn:sequenceFlow id="f9" sourceRef="gw_final_merge" targetRef="task_update_profile" />
+    <bpmn:sequenceFlow id="f10" sourceRef="task_update_profile" targetRef="task_ai_summary" />
+    <bpmn:sequenceFlow id="f11" sourceRef="task_ai_summary" targetRef="end_complete" />
+  </bpmn:process>
+
+  <bpmn:message id="Message_AdhocReviewTriggered" name="msg-adhoc-review-triggered">
+    <bpmn:extensionElements><zeebe:subscription correlationKey="= customerId" /></bpmn:extensionElements>
+  </bpmn:message>
+
+  <bpmndi:BPMNDiagram id="BPMNDiagram_ACR">
+    <bpmndi:BPMNPlane id="BPMNPlane_ACR" bpmnElement="adhoc-compliance-review">
+      <bpmndi:BPMNShape id="ACR_s" bpmnElement="start_adhoc"><dc:Bounds x="152" y="252" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ACR_rt" bpmnElement="task_record_trigger"><dc:Bounds x="240" y="230" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ACR_kyc" bpmnElement="call_kyc"><dc:Bounds x="400" y="230" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ACR_sa" bpmnElement="task_senior_assessment"><dc:Bounds x="560" y="230" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ACR_go" bpmnElement="gw_outcome" isMarkerVisible="true"><dc:Bounds x="715" y="245" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ACR_ps" bpmnElement="task_prepare_sar"><dc:Bounds x="820" y="130" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ACR_as" bpmnElement="task_approve_sar"><dc:Bounds x="970" y="130" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ACR_fs" bpmnElement="task_file_sar"><dc:Bounds x="1120" y="130" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ACR_gm" bpmnElement="gw_final_merge" isMarkerVisible="true"><dc:Bounds x="1275" y="245" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ACR_up" bpmnElement="task_update_profile"><dc:Bounds x="1380" y="230" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ACR_ai" bpmnElement="task_ai_summary"><dc:Bounds x="1540" y="230" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ACR_e" bpmnElement="end_complete"><dc:Bounds x="1692" y="252" width="36" height="36" /></bpmndi:BPMNShape>
+      <!-- Edges -->
+      <bpmndi:BPMNEdge id="Ae1" bpmnElement="f1"><di:waypoint x="188" y="270" /><di:waypoint x="240" y="270" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Ae2" bpmnElement="f2"><di:waypoint x="340" y="270" /><di:waypoint x="400" y="270" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Ae3" bpmnElement="f3"><di:waypoint x="500" y="270" /><di:waypoint x="560" y="270" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Ae4" bpmnElement="f4"><di:waypoint x="660" y="270" /><di:waypoint x="715" y="270" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Ae5r" bpmnElement="f5_report"><di:waypoint x="740" y="245" /><di:waypoint x="740" y="170" /><di:waypoint x="820" y="170" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Ae5n" bpmnElement="f5_no_action"><di:waypoint x="765" y="270" /><di:waypoint x="1275" y="270" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Ae5m" bpmnElement="f5_monitor"><di:waypoint x="740" y="295" /><di:waypoint x="740" y="340" /><di:waypoint x="1300" y="340" /><di:waypoint x="1300" y="295" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Ae6" bpmnElement="f6_sar"><di:waypoint x="920" y="170" /><di:waypoint x="970" y="170" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Ae7" bpmnElement="f7_sar"><di:waypoint x="1070" y="170" /><di:waypoint x="1120" y="170" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Ae8" bpmnElement="f8_sar"><di:waypoint x="1220" y="170" /><di:waypoint x="1300" y="170" /><di:waypoint x="1300" y="245" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Ae9" bpmnElement="f9"><di:waypoint x="1325" y="270" /><di:waypoint x="1380" y="270" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Ae10" bpmnElement="f10"><di:waypoint x="1480" y="270" /><di:waypoint x="1540" y="270" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Ae11" bpmnElement="f11"><di:waypoint x="1640" y="270" /><di:waypoint x="1692" y="270" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

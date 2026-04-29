@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+                  xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+                  id="Definitions_PaymentTransfer"
+                  targetNamespace="http://bpmn.io/schema/bpmn"
+                  exporter="Camunda Modeler"
+                  exporterVersion="5.27.0"
+                  modeler:executionPlatform="Camunda Cloud"
+                  modeler:executionPlatformVersion="8.6.0">
+
+  <bpmn:process id="payment-transfer" name="Payment Transfer" isExecutable="true">
+
+    <!-- START -->
+    <bpmn:startEvent id="start_transfer_requested" name="Transfer requested">
+      <bpmn:messageEventDefinition id="MsgDef_TransferRequested" messageRef="Message_PaymentTransferRequested" />
+      <bpmn:outgoing>flow_start_to_validate</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <!-- TASK: Validate transfer details -->
+    <bpmn:serviceTask id="task_validate_transfer" name="Validate transfer details">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="validate-transfer-details" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_start_to_validate</bpmn:incoming>
+      <bpmn:outgoing>flow_validate_to_kyc_check</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <!-- TASK: Determine KYC applicability (DMN) -->
+    <bpmn:businessRuleTask id="task_kyc_applicability" name="Determine KYC applicability">
+      <bpmn:extensionElements>
+        <zeebe:calledDecision decisionId="dmn-kyc-applicability" resultVariable="kycApplicability" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_validate_to_kyc_check</bpmn:incoming>
+      <bpmn:outgoing>flow_kyc_check_to_gateway</bpmn:outgoing>
+    </bpmn:businessRuleTask>
+
+    <!-- GATEWAY: KYC required? -->
+    <bpmn:exclusiveGateway id="gw_kyc_required" name="KYC required?">
+      <bpmn:incoming>flow_kyc_check_to_gateway</bpmn:incoming>
+      <bpmn:outgoing>flow_kyc_yes</bpmn:outgoing>
+      <bpmn:outgoing>flow_kyc_no</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <!-- CALL ACTIVITY: KYC Evaluation -->
+    <bpmn:callActivity id="call_kyc_evaluation" name="KYC Evaluation">
+      <bpmn:extensionElements>
+        <zeebe:calledElement processId="kyc-evaluation" propagateAllChildVariables="false" />
+        <zeebe:ioMapping>
+          <zeebe:input source="= customerId" target="customerId" />
+          <zeebe:input source="= persona" target="persona" />
+          <zeebe:input source="= &quot;payment-transfer&quot;" target="requestType" />
+          <zeebe:input source="= formData" target="formData" />
+        </zeebe:ioMapping>
+        <zeebe:ioMapping>
+          <zeebe:output source="= kycOutcome" target="kycOutcome" />
+          <zeebe:output source="= riskLevel" target="riskLevel" />
+          <zeebe:output source="= riskScore" target="riskScore" />
+          <zeebe:output source="= flagReason" target="flagReason" />
+          <zeebe:output source="= auditTrail" target="auditTrail" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_kyc_yes</bpmn:incoming>
+      <bpmn:outgoing>flow_kyc_to_outcome</bpmn:outgoing>
+    </bpmn:callActivity>
+
+    <!-- GATEWAY: KYC outcome -->
+    <bpmn:exclusiveGateway id="gw_kyc_outcome" name="KYC approved?">
+      <bpmn:incoming>flow_kyc_to_outcome</bpmn:incoming>
+      <bpmn:incoming>flow_kyc_no</bpmn:incoming>
+      <bpmn:outgoing>flow_approved</bpmn:outgoing>
+      <bpmn:outgoing>flow_rejected</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <!-- TASK: Execute transfer -->
+    <bpmn:serviceTask id="task_execute_transfer" name="Execute transfer">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="execute-payment-transfer" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_approved</bpmn:incoming>
+      <bpmn:outgoing>flow_execute_to_notify_success</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <!-- TASK: Notify customer — success -->
+    <bpmn:serviceTask id="task_notify_success" name="Notify customer of success">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="send-customer-notification" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_execute_to_notify_success</bpmn:incoming>
+      <bpmn:outgoing>flow_notify_to_end_executed</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <!-- TASK: Notify customer — rejection -->
+    <bpmn:serviceTask id="task_notify_rejection" name="Notify customer of rejection">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="send-customer-notification" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow_rejected</bpmn:incoming>
+      <bpmn:outgoing>flow_notify_to_end_rejected</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <!-- END: Transfer executed -->
+    <bpmn:endEvent id="end_transfer_executed" name="Transfer executed">
+      <bpmn:incoming>flow_notify_to_end_executed</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- END: Transfer rejected -->
+    <bpmn:endEvent id="end_transfer_rejected" name="Transfer rejected">
+      <bpmn:incoming>flow_notify_to_end_rejected</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- EVENT SUBPROCESS: Customer cancellation -->
+    <bpmn:subProcess id="subprocess_cancellation" name="Customer cancellation" triggeredByEvent="true">
+      <bpmn:startEvent id="start_cancellation" name="Cancellation received" isInterrupting="true">
+        <bpmn:messageEventDefinition id="MsgDef_Cancellation" messageRef="Message_TransferCancelled" />
+      </bpmn:startEvent>
+      <bpmn:serviceTask id="task_record_cancellation" name="Record cancellation">
+        <bpmn:extensionElements>
+          <zeebe:taskDefinition type="record-cancellation" />
+        </bpmn:extensionElements>
+      </bpmn:serviceTask>
+      <bpmn:endEvent id="end_cancelled" name="Transfer cancelled" />
+      <bpmn:sequenceFlow id="flow_cancel_start_to_record" sourceRef="start_cancellation" targetRef="task_record_cancellation" />
+      <bpmn:sequenceFlow id="flow_cancel_record_to_end" sourceRef="task_record_cancellation" targetRef="end_cancelled" />
+    </bpmn:subProcess>
+
+    <!-- SEQUENCE FLOWS -->
+    <bpmn:sequenceFlow id="flow_start_to_validate" sourceRef="start_transfer_requested" targetRef="task_validate_transfer" />
+    <bpmn:sequenceFlow id="flow_validate_to_kyc_check" sourceRef="task_validate_transfer" targetRef="task_kyc_applicability" />
+    <bpmn:sequenceFlow id="flow_kyc_check_to_gateway" sourceRef="task_kyc_applicability" targetRef="gw_kyc_required" />
+    <bpmn:sequenceFlow id="flow_kyc_yes" name="Yes" sourceRef="gw_kyc_required" targetRef="call_kyc_evaluation">
+      <bpmn:conditionExpression>= kycApplicability.kycRequired = true</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_kyc_no" name="No" sourceRef="gw_kyc_required" targetRef="gw_kyc_outcome">
+      <bpmn:conditionExpression>= kycApplicability.kycRequired = false</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_kyc_to_outcome" sourceRef="call_kyc_evaluation" targetRef="gw_kyc_outcome" />
+    <bpmn:sequenceFlow id="flow_approved" name="Approved" sourceRef="gw_kyc_outcome" targetRef="task_execute_transfer">
+      <bpmn:conditionExpression>= kycOutcome = "APPROVED" or kycOutcome = null</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_rejected" name="Rejected" sourceRef="gw_kyc_outcome" targetRef="task_notify_rejection">
+      <bpmn:conditionExpression>= kycOutcome = "REJECTED" or kycOutcome = "ESCALATED"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow_execute_to_notify_success" sourceRef="task_execute_transfer" targetRef="task_notify_success" />
+    <bpmn:sequenceFlow id="flow_notify_to_end_executed" sourceRef="task_notify_success" targetRef="end_transfer_executed" />
+    <bpmn:sequenceFlow id="flow_notify_to_end_rejected" sourceRef="task_notify_rejection" targetRef="end_transfer_rejected" />
+
+  </bpmn:process>
+
+  <!-- MESSAGES -->
+  <bpmn:message id="Message_PaymentTransferRequested" name="msg-payment-transfer-requested">
+    <bpmn:extensionElements>
+      <zeebe:subscription correlationKey="= customerId" />
+    </bpmn:extensionElements>
+  </bpmn:message>
+  <bpmn:message id="Message_TransferCancelled" name="msg-transfer-cancelled">
+    <bpmn:extensionElements>
+      <zeebe:subscription correlationKey="= referenceNumber" />
+    </bpmn:extensionElements>
+  </bpmn:message>
+
+  <!-- DIAGRAM -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="payment-transfer">
+      <bpmndi:BPMNShape id="Shape_start" bpmnElement="start_transfer_requested"><dc:Bounds x="179" y="259" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_validate" bpmnElement="task_validate_transfer"><dc:Bounds x="270" y="237" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_kyc_check" bpmnElement="task_kyc_applicability"><dc:Bounds x="420" y="237" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_gw_kyc" bpmnElement="gw_kyc_required" isMarkerVisible="true"><dc:Bounds x="575" y="252" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_call_kyc" bpmnElement="call_kyc_evaluation"><dc:Bounds x="680" y="237" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_gw_outcome" bpmnElement="gw_kyc_outcome" isMarkerVisible="true"><dc:Bounds x="835" y="252" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_execute" bpmnElement="task_execute_transfer"><dc:Bounds x="940" y="157" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_notify_s" bpmnElement="task_notify_success"><dc:Bounds x="1090" y="157" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_notify_r" bpmnElement="task_notify_rejection"><dc:Bounds x="940" y="337" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_end_exec" bpmnElement="end_transfer_executed"><dc:Bounds x="1242" y="179" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Shape_end_rej" bpmnElement="end_transfer_rejected"><dc:Bounds x="1092" y="359" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Edge_1" bpmnElement="flow_start_to_validate"><di:waypoint x="215" y="277" /><di:waypoint x="270" y="277" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_2" bpmnElement="flow_validate_to_kyc_check"><di:waypoint x="370" y="277" /><di:waypoint x="420" y="277" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_3" bpmnElement="flow_kyc_check_to_gateway"><di:waypoint x="520" y="277" /><di:waypoint x="575" y="277" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_4" bpmnElement="flow_kyc_yes"><di:waypoint x="625" y="277" /><di:waypoint x="680" y="277" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_5" bpmnElement="flow_kyc_no"><di:waypoint x="600" y="302" /><di:waypoint x="600" y="380" /><di:waypoint x="860" y="380" /><di:waypoint x="860" y="302" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_6" bpmnElement="flow_kyc_to_outcome"><di:waypoint x="780" y="277" /><di:waypoint x="835" y="277" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_7" bpmnElement="flow_approved"><di:waypoint x="860" y="252" /><di:waypoint x="860" y="197" /><di:waypoint x="940" y="197" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_8" bpmnElement="flow_rejected"><di:waypoint x="860" y="302" /><di:waypoint x="860" y="377" /><di:waypoint x="940" y="377" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_9" bpmnElement="flow_execute_to_notify_success"><di:waypoint x="1040" y="197" /><di:waypoint x="1090" y="197" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_10" bpmnElement="flow_notify_to_end_executed"><di:waypoint x="1190" y="197" /><di:waypoint x="1242" y="197" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Edge_11" bpmnElement="flow_notify_to_end_rejected"><di:waypoint x="1040" y="377" /><di:waypoint x="1092" y="377" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+
+</bpmn:definitions>

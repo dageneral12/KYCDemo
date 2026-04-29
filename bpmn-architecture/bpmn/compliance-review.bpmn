@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+                  xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+                  id="Definitions_ComplianceReview"
+                  targetNamespace="http://bpmn.io/schema/bpmn"
+                  modeler:executionPlatform="Camunda Cloud"
+                  modeler:executionPlatformVersion="8.6.0">
+
+  <bpmn:process id="compliance-review" name="Compliance Review" isExecutable="true">
+
+    <bpmn:startEvent id="start_review" name="Review started">
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <bpmn:serviceTask id="task_assign" name="Assign to compliance team">
+      <bpmn:extensionElements><zeebe:taskDefinition type="assign-compliance-reviewer" /></bpmn:extensionElements>
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:userTask id="task_compliance_review" name="Review compliance case">
+      <bpmn:extensionElements>
+        <zeebe:assignmentDefinition candidateGroups="= reviewLevel = &quot;STANDARD&quot; ? &quot;compliance-team&quot; : (reviewLevel = &quot;SENIOR&quot; ? &quot;compliance-senior&quot; : &quot;compliance-head&quot;)" />
+        <zeebe:formDefinition formKey="camunda-forms:bpmn:form-compliance-review" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <!-- SLA timer — first escalation -->
+    <bpmn:boundaryEvent id="boundary_sla_1" name="SLA breach" cancelActivity="false" attachedToRef="task_compliance_review">
+      <bpmn:timerEventDefinition><bpmn:timeDuration>= "PT" + string(reviewSlaHours) + "H"</bpmn:timeDuration></bpmn:timerEventDefinition>
+      <bpmn:outgoing>f_sla1</bpmn:outgoing>
+    </bpmn:boundaryEvent>
+
+    <bpmn:serviceTask id="task_notify_lead" name="Notify team lead of SLA breach">
+      <bpmn:extensionElements><zeebe:taskDefinition type="notify-sla-breach" /></bpmn:extensionElements>
+      <bpmn:incoming>f_sla1</bpmn:incoming>
+      <bpmn:outgoing>f_sla1_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="end_sla1" name="Lead notified">
+      <bpmn:incoming>f_sla1_end</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- Analyst decision gateway -->
+    <bpmn:exclusiveGateway id="gw_decision" name="Analyst decision?">
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f4_approved</bpmn:outgoing>
+      <bpmn:outgoing>f4_rejected</bpmn:outgoing>
+      <bpmn:outgoing>f4_escalated</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <!-- Escalation path: senior review -->
+    <bpmn:userTask id="task_senior_review" name="Senior compliance review">
+      <bpmn:extensionElements>
+        <zeebe:assignmentDefinition candidateGroups="compliance-senior" />
+        <zeebe:formDefinition formKey="camunda-forms:bpmn:form-compliance-review" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>f4_escalated</bpmn:incoming>
+      <bpmn:outgoing>f5_senior</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:boundaryEvent id="boundary_sla_senior" name="24h SLA" cancelActivity="false" attachedToRef="task_senior_review">
+      <bpmn:timerEventDefinition><bpmn:timeDuration>PT24H</bpmn:timeDuration></bpmn:timerEventDefinition>
+      <bpmn:outgoing>f_sla_senior</bpmn:outgoing>
+    </bpmn:boundaryEvent>
+
+    <bpmn:serviceTask id="task_notify_head" name="Notify Head of Compliance">
+      <bpmn:extensionElements><zeebe:taskDefinition type="notify-sla-breach" /></bpmn:extensionElements>
+      <bpmn:incoming>f_sla_senior</bpmn:incoming>
+      <bpmn:outgoing>f_sla_senior_end</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="end_sla_senior" name="Head notified">
+      <bpmn:incoming>f_sla_senior_end</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- Merge all decision outcomes -->
+    <bpmn:exclusiveGateway id="gw_final_merge">
+      <bpmn:incoming>f4_approved</bpmn:incoming>
+      <bpmn:incoming>f4_rejected</bpmn:incoming>
+      <bpmn:incoming>f5_senior</bpmn:incoming>
+      <bpmn:outgoing>f6</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:serviceTask id="task_record_decision" name="Record decision and rationale">
+      <bpmn:extensionElements><zeebe:taskDefinition type="record-compliance-decision" /></bpmn:extensionElements>
+      <bpmn:incoming>f6</bpmn:incoming>
+      <bpmn:outgoing>f7</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="end_review_complete" name="Review complete">
+      <bpmn:incoming>f7</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- Flows -->
+    <bpmn:sequenceFlow id="f1" sourceRef="start_review" targetRef="task_assign" />
+    <bpmn:sequenceFlow id="f2" sourceRef="task_assign" targetRef="task_compliance_review" />
+    <bpmn:sequenceFlow id="f3" sourceRef="task_compliance_review" targetRef="gw_decision" />
+    <bpmn:sequenceFlow id="f_sla1" sourceRef="boundary_sla_1" targetRef="task_notify_lead" />
+    <bpmn:sequenceFlow id="f_sla1_end" sourceRef="task_notify_lead" targetRef="end_sla1" />
+    <bpmn:sequenceFlow id="f4_approved" name="Approved" sourceRef="gw_decision" targetRef="gw_final_merge">
+      <bpmn:conditionExpression>= complianceDecision = "APPROVED"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f4_rejected" name="Rejected" sourceRef="gw_decision" targetRef="gw_final_merge">
+      <bpmn:conditionExpression>= complianceDecision = "REJECTED"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f4_escalated" name="Escalated" sourceRef="gw_decision" targetRef="task_senior_review">
+      <bpmn:conditionExpression>= complianceDecision = "ESCALATED"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f5_senior" sourceRef="task_senior_review" targetRef="gw_final_merge" />
+    <bpmn:sequenceFlow id="f_sla_senior" sourceRef="boundary_sla_senior" targetRef="task_notify_head" />
+    <bpmn:sequenceFlow id="f_sla_senior_end" sourceRef="task_notify_head" targetRef="end_sla_senior" />
+    <bpmn:sequenceFlow id="f6" sourceRef="gw_final_merge" targetRef="task_record_decision" />
+    <bpmn:sequenceFlow id="f7" sourceRef="task_record_decision" targetRef="end_review_complete" />
+  </bpmn:process>
+
+  <bpmndi:BPMNDiagram id="BPMNDiagram_CR">
+    <bpmndi:BPMNPlane id="BPMNPlane_CR" bpmnElement="compliance-review">
+      <bpmndi:BPMNShape id="CR_s" bpmnElement="start_review"><dc:Bounds x="152" y="212" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CR_a" bpmnElement="task_assign"><dc:Bounds x="240" y="190" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CR_cr" bpmnElement="task_compliance_review"><dc:Bounds x="400" y="190" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CR_bs1" bpmnElement="boundary_sla_1"><dc:Bounds x="482" y="252" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CR_nl" bpmnElement="task_notify_lead"><dc:Bounds x="520" y="310" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CR_es1" bpmnElement="end_sla1"><dc:Bounds x="662" y="332" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CR_gd" bpmnElement="gw_decision" isMarkerVisible="true"><dc:Bounds x="565" y="205" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CR_sr" bpmnElement="task_senior_review"><dc:Bounds x="670" y="100" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CR_bss" bpmnElement="boundary_sla_senior"><dc:Bounds x="752" y="162" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CR_nh" bpmnElement="task_notify_head"><dc:Bounds x="800" y="190" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CR_ess" bpmnElement="end_sla_senior"><dc:Bounds x="942" y="212" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CR_gm" bpmnElement="gw_final_merge" isMarkerVisible="true"><dc:Bounds x="835" y="310" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CR_rd" bpmnElement="task_record_decision"><dc:Bounds x="940" y="315" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="CR_e" bpmnElement="end_review_complete"><dc:Bounds x="1092" y="337" width="36" height="36" /></bpmndi:BPMNShape>
+      <!-- Edges -->
+      <bpmndi:BPMNEdge id="CRe1" bpmnElement="f1"><di:waypoint x="188" y="230" /><di:waypoint x="240" y="230" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CRe2" bpmnElement="f2"><di:waypoint x="340" y="230" /><di:waypoint x="400" y="230" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CRe3" bpmnElement="f3"><di:waypoint x="500" y="230" /><di:waypoint x="565" y="230" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CRe_s1" bpmnElement="f_sla1"><di:waypoint x="500" y="288" /><di:waypoint x="500" y="350" /><di:waypoint x="520" y="350" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CRe_s1e" bpmnElement="f_sla1_end"><di:waypoint x="620" y="350" /><di:waypoint x="662" y="350" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CRe4a" bpmnElement="f4_approved"><di:waypoint x="590" y="255" /><di:waypoint x="590" y="335" /><di:waypoint x="835" y="335" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CRe4r" bpmnElement="f4_rejected"><di:waypoint x="615" y="255" /><di:waypoint x="615" y="380" /><di:waypoint x="860" y="380" /><di:waypoint x="860" y="360" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CRe4e" bpmnElement="f4_escalated"><di:waypoint x="590" y="205" /><di:waypoint x="590" y="140" /><di:waypoint x="670" y="140" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CRe5s" bpmnElement="f5_senior"><di:waypoint x="770" y="140" /><di:waypoint x="860" y="140" /><di:waypoint x="860" y="310" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CRe_ss" bpmnElement="f_sla_senior"><di:waypoint x="770" y="198" /><di:waypoint x="770" y="230" /><di:waypoint x="800" y="230" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CRe_sse" bpmnElement="f_sla_senior_end"><di:waypoint x="900" y="230" /><di:waypoint x="942" y="230" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CRe6" bpmnElement="f6"><di:waypoint x="885" y="335" /><di:waypoint x="940" y="355" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="CRe7" bpmnElement="f7"><di:waypoint x="1040" y="355" /><di:waypoint x="1092" y="355" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

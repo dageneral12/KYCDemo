@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+             xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/"
+             xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
+             xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+             id="Definitions_RiskScore"
+             name="Risk Score Calculation"
+             namespace="http://camunda.org/schema/1.0/dmn"
+             modeler:executionPlatform="Camunda Cloud"
+             modeler:executionPlatformVersion="8.6.0">
+
+  <decision id="dmn-risk-score" name="Calculate Risk Score">
+    <decisionTable id="dt-risk-score" hitPolicy="COLLECT" aggregation="SUM">
+
+      <input id="i_persona" label="Persona"><inputExpression typeRef="string"><text>persona</text></inputExpression></input>
+      <input id="i_amount" label="Amount"><inputExpression typeRef="number"><text>amount</text></inputExpression></input>
+      <input id="i_destCountryRisk" label="Destination Country Risk"><inputExpression typeRef="string"><text>destinationCountryRisk</text></inputExpression></input>
+      <input id="i_accountAge" label="Account Age (months)"><inputExpression typeRef="number"><text>customerAccountAgeMonths</text></inputExpression></input>
+      <input id="i_previousFlags" label="Previous Flags"><inputExpression typeRef="number"><text>previousFlagCount</text></inputExpression></input>
+      <input id="i_isNewBeneficiary" label="New Beneficiary"><inputExpression typeRef="boolean"><text>isNewBeneficiary</text></inputExpression></input>
+      <input id="i_velocityAnomaly" label="Transaction Velocity Anomaly"><inputExpression typeRef="boolean"><text>transactionVelocityAnomaly</text></inputExpression></input>
+
+      <output id="o_points" label="Risk Points" name="riskPoints" typeRef="number" />
+
+      <!-- High amount — retail -->
+      <rule id="rs_r1">
+        <inputEntry><text>"retail"</text></inputEntry>
+        <inputEntry><text>&gt;= 50000</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>25</text></outputEntry>
+      </rule>
+
+      <!-- High amount — business -->
+      <rule id="rs_r2">
+        <inputEntry><text>"business"</text></inputEntry>
+        <inputEntry><text>&gt;= 200000</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>20</text></outputEntry>
+      </rule>
+
+      <!-- High-risk destination country -->
+      <rule id="rs_r3">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>"HIGH"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>30</text></outputEntry>
+      </rule>
+
+      <!-- Medium-risk destination country -->
+      <rule id="rs_r3b">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>"MEDIUM"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>15</text></outputEntry>
+      </rule>
+
+      <!-- New account (< 6 months) -->
+      <rule id="rs_r4">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>&lt; 6</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>15</text></outputEntry>
+      </rule>
+
+      <!-- Previous compliance flags -->
+      <rule id="rs_r5">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>&gt; 0</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>20</text></outputEntry>
+      </rule>
+
+      <!-- New beneficiary with high amount -->
+      <rule id="rs_r6">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>&gt;= 10000</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>true</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>15</text></outputEntry>
+      </rule>
+
+      <!-- Transaction velocity anomaly -->
+      <rule id="rs_r7">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>true</text></inputEntry>
+        <outputEntry><text>20</text></outputEntry>
+      </rule>
+
+    </decisionTable>
+  </decision>
+
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram><dmndi:DMNShape dmnElementRef="dmn-risk-score"><dc:Bounds x="160" y="80" width="180" height="80" /></dmndi:DMNShape></dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

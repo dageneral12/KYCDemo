@@ -1,0 +1,18 @@
+{
+  "name": "op-mock-services",
+  "version": "1.0.0",
+  "description": "Mock external service APIs for OP Financial Group BPMN process testing",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "fast": "FAST_MODE=true node server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

@@ -1,0 +1,1309 @@
+openapi: 3.0.3
+info:
+  title: OP Financial Group — Mock External Services API
+  description: |
+    Simulates all external service APIs used by the BPMN compliance processes.
+    15 endpoint groups covering 44 Camunda service task types.
+
+    **Test customers seeded in the mock data:**
+    | Customer ID | Name | Type |
+    |---|---|---|
+    | FI-100234567 | Elina Virtanen | Retail |
+    | FI-BIZ-00456789 | Nordic Solutions Oy | Business |
+    | FI-100567890 | Ari Mäkinen | Retail |
+    | FI-100234999 | Liisa Korhonen | Retail |
+    | FI-100345678 | Juhani Peltonen | Retail |
+    | FI-BIZ-00789012 | Tekniikka Partners Oy | Business |
+    | FI-100456123 | Henrik Lund | Retail |
+  version: 1.0.0
+  contact:
+    name: OP Camunda Demo
+servers:
+  - url: http://localhost:4000
+    description: Local mock server
+
+tags:
+  - name: "1. Customer Profile"
+    description: "BPMN: fetch-customer-profile"
+  - name: "2. Transaction History"
+    description: "BPMN: fetch-transaction-history, analyze-transaction-patterns"
+  - name: "3. Sanctions Screening"
+    description: "BPMN: call-sanctions-api"
+  - name: "4. PEP Screening"
+    description: "BPMN: call-pep-screening-api"
+  - name: "5. Adverse Media"
+    description: "BPMN: call-adverse-media-api"
+  - name: "6. Trade Register (PRH)"
+    description: "BPMN: query-trade-register"
+  - name: "7. Credit Bureau"
+    description: "BPMN: run-credit-assessment, query-credit-bureau"
+  - name: "8. Identity Verification"
+    description: "BPMN: verify-customer-identity"
+  - name: "9. Document AI"
+    description: "BPMN: ai-document-extraction"
+  - name: "10. AI Services"
+    description: "BPMN: ai-customer-context-summary, ai-inconsistency-detection, ai-generate-case-summary"
+  - name: "11. Core Banking"
+    description: "BPMN: execute-payment-transfer, apply-customer-changes, update-customer-kyc-status, update-customer-risk-profile"
+  - name: "12. Notifications"
+    description: "BPMN: send-customer-notification, send-document-request, send-document-reminder, notify-sla-breach, escalate-sla-breach"
+  - name: "13. Compliance Records"
+    description: "BPMN: record-risk-assessment, record-screening-outcome, record-compliance-decision, record-kyc-audit-trail, record-investigation-findings, record-cancellation, record-withdrawal, record-adhoc-trigger"
+  - name: "14. Regulatory Reporting"
+    description: "BPMN: prepare-sar-draft, file-sar-with-fiu"
+  - name: "15. KYC Refresh"
+    description: "BPMN: fetch-kyc-refresh-cohort, generate-batch-report"
+  - name: "Validation"
+    description: "BPMN: validate-transfer-details, validate-loan-application, validate-detail-changes"
+  - name: "Business Onboarding"
+    description: "Portal flows: business account registration and business KYC submission"
+  - name: "Compliance Utilities"
+    description: "BPMN: rule-based-crosscheck, assign-compliance-reviewer, trigger-sanctions-escalation"
+
+paths:
+  # ═══════════════════════════════════════════════════════════
+  # 1. CUSTOMER PROFILE
+  # ═══════════════════════════════════════════════════════════
+  /api/customers/{customerId}:
+    get:
+      tags: ["1. Customer Profile"]
+      summary: Fetch customer profile
+      description: "**BPMN task:** `fetch-customer-profile`"
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema:
+            type: string
+          example: FI-100234567
+      responses:
+        "200":
+          description: Customer profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerProfile"
+              example:
+                customerId: "FI-100234567"
+                persona: "retail"
+                name: "Elina Virtanen"
+                dateOfBirth: "1988-03-15"
+                nationality: "FI"
+                email: "fi100234567@email.fi"
+                phone: "+358 40 1234567"
+                address: "Mannerheimintie 14 B 23, 00100 Helsinki"
+                accountOpenDate: "2019-06-01"
+                kycStatus: "CURRENT"
+                previousComplianceFlags: 0
+                riskRating: "LOW"
+
+  # ═══════════════════════════════════════════════════════════
+  # 2. TRANSACTION HISTORY
+  # ═══════════════════════════════════════════════════════════
+  /api/customers/{customerId}/transactions:
+    get:
+      tags: ["2. Transaction History"]
+      summary: Fetch transaction history
+      description: "**BPMN task:** `fetch-transaction-history`"
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema:
+            type: string
+          example: FI-100234567
+      responses:
+        "200":
+          description: Transaction history with summary and anomaly flags
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionHistory"
+              example:
+                customerId: "FI-100234567"
+                transactions:
+                  - transactionId: "TXN-a1b2c3d4"
+                    date: "2026-04-15T10:30:00Z"
+                    amount: 67.45
+                    currency: "EUR"
+                    type: "DEBIT"
+                    counterparty: "K-Citymarket"
+                    country: "FI"
+                  - transactionId: "TXN-e5f6g7h8"
+                    date: "2026-04-14T09:00:00Z"
+                    amount: 4250.00
+                    currency: "EUR"
+                    type: "CREDIT"
+                    counterparty: "Reaktor Oy"
+                    country: "FI"
+                summary:
+                  totalTransactions: 24
+                  avgMonthlyVolume: 3200
+                  maxSingleTransaction: 4250
+                  uniqueCounterparties: 8
+                  uniqueCountries: ["FI", "DE"]
+                anomalyFlags:
+                  velocityAnomaly: false
+                  roundAmountPattern: false
+                  unusualCounterparty: false
+                  structuringPattern: false
+
+  /api/transactions/analyze:
+    post:
+      tags: ["2. Transaction History"]
+      summary: Analyze transaction patterns
+      description: "**BPMN task:** `analyze-transaction-patterns`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                customerId:
+                  type: string
+              required: [customerId]
+            example:
+              customerId: "FI-100234567"
+      responses:
+        "200":
+          description: Transaction pattern analysis
+          content:
+            application/json:
+              example:
+                analysisId: "ANA-x1y2z3w4"
+                customerId: "FI-100234567"
+                anomalyFlags:
+                  velocityAnomaly: false
+                  structuringPattern: false
+                  roundAmountPattern: false
+                  unusualCounterparty: false
+                transactionSummary: "30-day analysis: 24 transactions totaling €12,450. No structuring detected."
+                velocityMetrics:
+                  daily: 1.2
+                  weekly: 6.8
+                  peakDay: "2026-04-14"
+                  peakAmount: 4500
+                timestamp: "2026-04-15T10:30:00Z"
+
+  # ═══════════════════════════════════════════════════════════
+  # 3. SANCTIONS SCREENING
+  # ═══════════════════════════════════════════════════════════
+  /api/screening/sanctions:
+    post:
+      tags: ["3. Sanctions Screening"]
+      summary: Screen against sanctions lists
+      description: |
+        **BPMN task:** `call-sanctions-api`
+
+        Screens customer and/or beneficiary names against EU, UN, and OFAC sanctions lists.
+        ~12% chance of returning a hit in mock mode.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SanctionsRequest"
+            examples:
+              clear:
+                summary: Typical request (usually returns CLEAR)
+                value:
+                  customerName: "Elina Virtanen"
+                  beneficiaryName: "Maria Laaksonen"
+                  beneficiaryCountry: "FI"
+              withBeneficiary:
+                summary: High-risk jurisdiction beneficiary
+                value:
+                  customerName: "Ari Mäkinen"
+                  beneficiaryName: "Unknown Entity Ltd"
+                  beneficiaryCountry: "MT"
+      responses:
+        "200":
+          description: Screening result
+          content:
+            application/json:
+              examples:
+                clear:
+                  summary: No matches found
+                  value:
+                    screeningId: "SCR-a1b2c3d4"
+                    provider: "MockScreeningProvider"
+                    screenedName: "Elina Virtanen"
+                    timestamp: "2026-04-15T10:30:00Z"
+                    outcome: "CLEAR"
+                    matchCount: 0
+                    matches: []
+                hit:
+                  summary: Sanctions match found
+                  value:
+                    screeningId: "SCR-e5f6g7h8"
+                    provider: "MockScreeningProvider"
+                    screenedName: "Ari Mäkinen"
+                    timestamp: "2026-04-15T10:30:00Z"
+                    outcome: "HIT"
+                    matchCount: 1
+                    matches:
+                      - listName: "EU Consolidated Sanctions"
+                        matchedName: "Ari Makinen"
+                        matchScore: 0.87
+                        listEntryId: "ENTRY-x9y8z7w6"
+                        listDate: "2024-06-15"
+                        reason: "Designated pursuant to EU Regulation 269/2014"
+
+  # ═══════════════════════════════════════════════════════════
+  # 4. PEP SCREENING
+  # ═══════════════════════════════════════════════════════════
+  /api/screening/pep:
+    post:
+      tags: ["4. PEP Screening"]
+      summary: Screen for politically exposed persons
+      description: |
+        **BPMN task:** `call-pep-screening-api`
+
+        ~8% chance of returning a hit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                customerName:
+                  type: string
+              required: [customerName]
+            example:
+              customerName: "Elina Virtanen"
+      responses:
+        "200":
+          description: PEP screening result
+          content:
+            application/json:
+              examples:
+                clear:
+                  summary: No PEP match
+                  value:
+                    screeningId: "PEP-a1b2c3d4"
+                    screenedName: "Elina Virtanen"
+                    timestamp: "2026-04-15T10:30:00Z"
+                    outcome: "CLEAR"
+                    matches: []
+                hit:
+                  summary: PEP match found
+                  value:
+                    screeningId: "PEP-e5f6g7h8"
+                    screenedName: "Juhani Peltonen"
+                    timestamp: "2026-04-15T10:30:00Z"
+                    outcome: "HIT"
+                    matches:
+                      - name: "Juhani Peltonen"
+                        position: "Member of Parliament"
+                        country: "FI"
+                        level: "NATIONAL"
+                        since: "2020-01-15"
+                        source: "World-Check"
+
+  # ═══════════════════════════════════════════════════════════
+  # 5. ADVERSE MEDIA
+  # ═══════════════════════════════════════════════════════════
+  /api/screening/adverse-media:
+    post:
+      tags: ["5. Adverse Media"]
+      summary: Screen adverse media sources
+      description: |
+        **BPMN task:** `call-adverse-media-api`
+
+        ~10% chance of returning a hit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                customerName:
+                  type: string
+              required: [customerName]
+            example:
+              customerName: "Nordic Solutions Oy"
+      responses:
+        "200":
+          description: Adverse media result
+          content:
+            application/json:
+              example:
+                screeningId: "AM-a1b2c3d4"
+                screenedName: "Nordic Solutions Oy"
+                timestamp: "2026-04-15T10:30:00Z"
+                outcome: "CLEAR"
+                articles: []
+
+  # ═══════════════════════════════════════════════════════════
+  # 6. TRADE REGISTER (PRH)
+  # ═══════════════════════════════════════════════════════════
+  /api/registry/company/{businessId}:
+    get:
+      tags: ["6. Trade Register (PRH)"]
+      summary: Query Finnish Trade Register
+      description: |
+        **BPMN task:** `query-trade-register`
+
+        ~25% chance of a turnover discrepancy (for testing inconsistency detection).
+      parameters:
+        - name: businessId
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "2876543-2"
+      responses:
+        "200":
+          description: Company registration data
+          content:
+            application/json:
+              example:
+                businessId: "2876543-2"
+                companyName: "Nordic Solutions Oy"
+                registrationDate: "2024-08-15"
+                status: "Active"
+                registeredAddress: "Aleksanterinkatu 52, 00100 Helsinki"
+                registeredTurnover: 1800000
+                directors:
+                  - name: "Markus Korhonen"
+                    role: "CEO"
+                    since: "2024-08-15"
+                beneficialOwners:
+                  - name: "Markus Korhonen"
+                    ownership: "100%"
+                    since: "2024-08-15"
+                source: "Finnish Patent and Registration Office (PRH)"
+                fetchedAt: "2026-04-15T10:30:00Z"
+
+  # ═══════════════════════════════════════════════════════════
+  # 7. CREDIT BUREAU
+  # ═══════════════════════════════════════════════════════════
+  /api/credit/assessment:
+    post:
+      tags: ["7. Credit Bureau"]
+      summary: Run credit assessment
+      description: "**BPMN tasks:** `run-credit-assessment`, `query-credit-bureau`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                customerId:
+                  type: string
+                amount:
+                  type: number
+              required: [customerId]
+            example:
+              customerId: "FI-100234567"
+              amount: 15000
+      responses:
+        "200":
+          description: Credit assessment result
+          content:
+            application/json:
+              example:
+                assessmentId: "CRD-a1b2c3d4"
+                customerId: "FI-100234567"
+                creditScore: 720
+                creditGrade: "A"
+                existingObligations:
+                  - type: "Mortgage"
+                    balance: 180000
+                    monthlyPayment: 850
+                    lender: "Nordea"
+                debtRatio: 32
+                paymentHistory:
+                  onTime: 98
+                  late: 1
+                  defaults: 0
+                source: "Suomen Asiakastieto"
+                timestamp: "2026-04-15T10:30:00Z"
+
+  # ═══════════════════════════════════════════════════════════
+  # 8. IDENTITY VERIFICATION
+  # ═══════════════════════════════════════════════════════════
+  /api/verification/identity:
+    post:
+      tags: ["8. Identity Verification"]
+      summary: Verify identity or address
+      description: |
+        **BPMN task:** `verify-customer-identity`
+
+        ~85% pass rate.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                customerId:
+                  type: string
+                type:
+                  type: string
+                  enum: [identity, address]
+                address:
+                  type: string
+            example:
+              customerId: "FI-100234567"
+              type: "address"
+              address: "Mannerheimintie 14 B 23, 00100 Helsinki"
+      responses:
+        "200":
+          description: Verification result
+          content:
+            application/json:
+              examples:
+                passed:
+                  summary: Verification passed
+                  value:
+                    verificationId: "VER-a1b2c3d4"
+                    customerId: "FI-100234567"
+                    verificationType: "address"
+                    result: "PASSED"
+                    confidence: 0.96
+                    details:
+                      addressMatch: true
+                      nameMatch: true
+                      documentValid: true
+                    provider: "Signicat"
+                    timestamp: "2026-04-15T10:30:00Z"
+                failed:
+                  summary: Verification failed
+                  value:
+                    verificationId: "VER-e5f6g7h8"
+                    customerId: "FI-100345678"
+                    verificationType: "address"
+                    result: "FAILED"
+                    confidence: 0.42
+                    details:
+                      addressMatch: false
+                      nameMatch: true
+                      reason: "Address could not be verified against postal registry"
+                    provider: "Signicat"
+                    timestamp: "2026-04-15T10:30:00Z"
+
+  # ═══════════════════════════════════════════════════════════
+  # 9. DOCUMENT AI
+  # ═══════════════════════════════════════════════════════════
+  /api/ai/extract-document:
+    post:
+      tags: ["9. Document AI"]
+      summary: Extract and validate uploaded document
+      description: |
+        **BPMN task:** `ai-document-extraction`
+
+        Extracts structured fields from identity documents, proof of address,
+        financial statements, or source-of-funds documents. Confidence varies
+        0.70–1.00; below 0.85 triggers manual review in the BPMN process.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DocumentExtractionRequest"
+            examples:
+              identity:
+                summary: Passport extraction
+                value:
+                  documentType: "proof_of_identity"
+                  documentUrl: "https://storage.example.com/docs/passport-scan.jpg"
+                  customerId: "FI-100234567"
+              financial:
+                summary: Financial statements
+                value:
+                  documentType: "financial_statements"
+                  documentUrl: "https://storage.example.com/docs/annual-report-2025.pdf"
+                  customerId: "FI-BIZ-00456789"
+      responses:
+        "200":
+          description: Extraction result
+          content:
+            application/json:
+              examples:
+                highConfidence:
+                  summary: High confidence extraction (auto-accept)
+                  value:
+                    extractionId: "EXT-a1b2c3d4"
+                    documentType: "proof_of_identity"
+                    extractedFields:
+                      fullName: "Elina Virtanen"
+                      dateOfBirth: "1988-03-15"
+                      documentNumber: "FI-PP-12345678"
+                      expiryDate: "2029-06-20"
+                      issuingCountry: "FI"
+                    fieldConfidences:
+                      fullName: 0.97
+                      dateOfBirth: 0.94
+                      documentNumber: 0.96
+                      expiryDate: 0.92
+                      issuingCountry: 0.99
+                    overallConfidence: 0.92
+                    validationFlags: []
+                    isValid: true
+                    modelVersion: "document-ai-v2.1"
+                    timestamp: "2026-04-15T10:30:00Z"
+                lowConfidence:
+                  summary: Low confidence extraction (needs manual review)
+                  value:
+                    extractionId: "EXT-e5f6g7h8"
+                    documentType: "financial_statements"
+                    extractedFields:
+                      companyName: "Nordic Solutions Oy"
+                      revenue: 2400000
+                      expenses: 2100000
+                      netIncome: 300000
+                      fiscalYear: "2025"
+                    fieldConfidences:
+                      companyName: 0.91
+                      revenue: 0.74
+                      expenses: 0.68
+                      netIncome: 0.72
+                      fiscalYear: 0.95
+                    overallConfidence: 0.68
+                    validationFlags: ["low_confidence_extraction"]
+                    isValid: false
+                    modelVersion: "document-ai-v2.1"
+                    timestamp: "2026-04-15T10:30:00Z"
+
+  # ═══════════════════════════════════════════════════════════
+  # 10. AI SERVICES
+  # ═══════════════════════════════════════════════════════════
+  /api/ai/customer-summary:
+    post:
+      tags: ["10. AI Services"]
+      summary: Generate customer context summary
+      description: "**BPMN task:** `ai-customer-context-summary`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              customerId: "FI-100234567"
+              persona: "retail"
+              requestType: "payment-transfer"
+              riskLevel: "HIGH"
+              riskScore: 87
+      responses:
+        "200":
+          description: AI-generated customer summary
+          content:
+            application/json:
+              example:
+                summary: "## Profile\nFI-100234567 — retail customer since 2019. Helsinki-based.\n\n## Financial Overview\nCurrent account balance: €12,456. Average monthly income: €4,250.\n\n## Transaction Patterns\nUsual monthly outflow: €2,800–3,200. Current transfer request is significantly above typical pattern.\n\n## Risk Indicators\n- Elevated risk score based on amount and jurisdiction\n- First-time beneficiary\n\n## Previous Cases\nNo previous compliance cases on record."
+                modelVersion: "claude-sonnet-4-20250514"
+                confidence: 0.91
+                timestamp: "2026-04-15T10:30:00Z"
+
+  /api/ai/detect-inconsistencies:
+    post:
+      tags: ["10. AI Services"]
+      summary: Cross-reference declared vs verified data
+      description: |
+        **BPMN task:** `ai-inconsistency-detection`
+
+        ~30% chance of finding inconsistencies.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              customerId: "FI-BIZ-00456789"
+              persona: "business"
+              declaredTurnover: 2400000
+              registeredTurnover: 1800000
+              declaredAddress: "Aleksanterinkatu 52, 00100 Helsinki"
+      responses:
+        "200":
+          description: Inconsistency detection result
+          content:
+            application/json:
+              examples:
+                found:
+                  summary: Inconsistencies detected
+                  value:
+                    inconsistencies:
+                      - field: "annualTurnover"
+                        declaredValue: "€2,400,000"
+                        verifiedValue: "€1,800,000"
+                        source: "Finnish Trade Register (PRH)"
+                        severity: "HIGH"
+                        explanation: "Declared turnover exceeds registered turnover by 33%."
+                    inconsistenciesFound: true
+                    inconsistencyCount: 1
+                    modelVersion: "claude-sonnet-4-20250514"
+                    confidence: 0.88
+                    timestamp: "2026-04-15T10:30:00Z"
+                clean:
+                  summary: No inconsistencies
+                  value:
+                    inconsistencies: []
+                    inconsistenciesFound: false
+                    inconsistencyCount: 0
+                    modelVersion: "claude-sonnet-4-20250514"
+                    confidence: 0.92
+                    timestamp: "2026-04-15T10:30:00Z"
+
+  /api/ai/case-summary:
+    post:
+      tags: ["10. AI Services"]
+      summary: Generate compliance case summary
+      description: "**BPMN task:** `ai-generate-case-summary`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              customerId: "FI-100567890"
+              requestType: "payment-transfer"
+              referenceNumber: "REQ-2026-0089"
+              riskScore: 87
+              riskLevel: "HIGH"
+              screeningOutcome: "CLEAR"
+              documentsStatus: "COMPLETE"
+              kycOutcome: "APPROVED"
+      responses:
+        "200":
+          description: AI-generated case summary
+          content:
+            application/json:
+              example:
+                caseSummary: "# Compliance Case Summary\n\n## 1. Case Overview\nReference: REQ-2026-0089\nCustomer: FI-100567890\nRequest: payment-transfer\n\n## 2. Risk Assessment\nScore: 87/100 (HIGH)\n\n## 3. Screening Results\nSanctions: CLEAR\n\n## 4. Documents\nStatus: COMPLETE\n\n## 5. Decision\nOutcome: APPROVED\n\n*AI-generated summary — verify against source data*"
+                modelVersion: "claude-sonnet-4-20250514"
+                timestamp: "2026-04-15T10:30:00Z"
+
+  # ═══════════════════════════════════════════════════════════
+  # 11. CORE BANKING
+  # ═══════════════════════════════════════════════════════════
+  /api/banking/transfer:
+    post:
+      tags: ["11. Core Banking"]
+      summary: Execute payment transfer
+      description: "**BPMN task:** `execute-payment-transfer`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              sourceAccount: "FI21 5000 0120 3456 78"
+              beneficiary: "FI85 5000 0150 9876 54"
+              beneficiaryName: "Maria Laaksonen"
+              amount: 1500
+              currency: "EUR"
+              reference: "Rent April 2026"
+      responses:
+        "200":
+          description: Transfer executed
+          content:
+            application/json:
+              example:
+                transferId: "TRF-a1b2c3d4"
+                status: "EXECUTED"
+                executedAt: "2026-04-15T10:30:00Z"
+                amount: 1500
+                currency: "EUR"
+                sourceAccount: "FI21 5000 0120 3456 78"
+                destinationAccount: "FI85 5000 0150 9876 54"
+                reference: "Rent April 2026"
+
+  /api/banking/customers/{customerId}:
+    put:
+      tags: ["11. Core Banking"]
+      summary: Apply customer detail changes
+      description: "**BPMN task:** `apply-customer-changes`"
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "FI-100234567"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              address: "Kaisaniemenkatu 5 A 12, 00100 Helsinki"
+              phone: "+358 40 9876543"
+      responses:
+        "200":
+          description: Customer updated
+          content:
+            application/json:
+              example:
+                customerId: "FI-100234567"
+                status: "UPDATED"
+                updatedFields: ["address", "phone"]
+                updatedAt: "2026-04-15T10:30:00Z"
+
+  /api/banking/customers/{customerId}/kyc-status:
+    put:
+      tags: ["11. Core Banking"]
+      summary: Update customer KYC status
+      description: "**BPMN task:** `update-customer-kyc-status`"
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            example:
+              status: "CURRENT"
+      responses:
+        "200":
+          description: KYC status updated
+          content:
+            application/json:
+              example:
+                customerId: "FI-100234567"
+                kycStatus: "CURRENT"
+                updatedAt: "2026-04-15T10:30:00Z"
+
+  /api/banking/customers/{customerId}/risk-profile:
+    put:
+      tags: ["11. Core Banking"]
+      summary: Update customer risk profile
+      description: "**BPMN task:** `update-customer-risk-profile`"
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            example:
+              riskLevel: "MEDIUM"
+      responses:
+        "200":
+          description: Risk profile updated
+          content:
+            application/json:
+              example:
+                customerId: "FI-100234567"
+                riskRating: "MEDIUM"
+                updatedAt: "2026-04-15T10:30:00Z"
+
+  # ═══════════════════════════════════════════════════════════
+  # 12. NOTIFICATIONS
+  # ═══════════════════════════════════════════════════════════
+  /api/notifications/send:
+    post:
+      tags: ["12. Notifications"]
+      summary: Send a notification
+      description: |
+        **BPMN tasks:** `send-customer-notification`, `send-document-request`,
+        `send-document-reminder`, `notify-sla-breach`, `escalate-sla-breach`
+      requestBody:
+        required: true
+        content:
+          application/json:
+            examples:
+              customerNotification:
+                summary: Customer transfer confirmation
+                value:
+                  type: "transfer-confirmation"
+                  customerId: "FI-100234567"
+                  channel: "email"
+                  subject: "Transfer REQ-2026-0412 executed"
+                  message: "Your transfer of €1,500 has been executed successfully."
+              documentRequest:
+                summary: Document collection request
+                value:
+                  type: "document-request"
+                  customerId: "FI-100567890"
+                  channel: "email"
+                  subject: "Documents required for your transfer"
+                  requiredDocuments: ["proof_of_identity", "source_of_funds"]
+                  deadlineDays: 7
+              slaEscalation:
+                summary: SLA breach escalation
+                value:
+                  type: "sla-escalation"
+                  recipient: "compliance-lead@op.fi"
+                  channel: "email"
+                  subject: "SLA breach: Case COMP-2026-0089"
+                  caseId: "COMP-2026-0089"
+                  slaHours: 24
+      responses:
+        "200":
+          description: Notification sent
+          content:
+            application/json:
+              example:
+                notificationId: "NOT-a1b2c3d4"
+                status: "SENT"
+                channel: "email"
+                recipient: "FI-100234567"
+                sentAt: "2026-04-15T10:30:00Z"
+
+  # ═══════════════════════════════════════════════════════════
+  # 13. COMPLIANCE RECORDS
+  # ═══════════════════════════════════════════════════════════
+  /api/compliance/records:
+    post:
+      tags: ["13. Compliance Records"]
+      summary: Record a compliance event
+      description: |
+        **BPMN tasks:** `record-risk-assessment`, `record-screening-outcome`,
+        `record-compliance-decision`, `record-kyc-audit-trail`,
+        `record-investigation-findings`, `record-cancellation`,
+        `record-withdrawal`, `record-adhoc-trigger`
+      requestBody:
+        required: true
+        content:
+          application/json:
+            examples:
+              riskAssessment:
+                summary: Record risk assessment
+                value:
+                  recordType: "risk-assessment"
+                  customerId: "FI-100567890"
+                  riskScore: 87
+                  riskLevel: "HIGH"
+                  riskFactors: ["amount_threshold", "high_risk_jurisdiction", "new_beneficiary"]
+              complianceDecision:
+                summary: Record compliance decision
+                value:
+                  recordType: "compliance-decision"
+                  customerId: "FI-100567890"
+                  caseId: "COMP-2026-0089"
+                  decision: "APPROVED"
+                  rationale: "All checks passed. Source of funds verified."
+                  reviewedBy: "Kaisa Nieminen"
+              investigationFindings:
+                summary: Record agentic investigation findings
+                value:
+                  recordType: "investigation-findings"
+                  customerId: "FI-100567890"
+                  screeningOutcome: "CLEAR"
+                  documentsStatus: "COMPLETE"
+                  inconsistenciesFound: false
+                  toolsExecuted: ["sanctions", "pep", "documents", "summary"]
+                  investigationComplete: true
+      responses:
+        "200":
+          description: Record stored
+          content:
+            application/json:
+              example:
+                recordId: "REC-a1b2c3d4"
+                recordType: "risk-assessment"
+                status: "RECORDED"
+                storedAt: "2026-04-15T10:30:00Z"
+
+  # ═══════════════════════════════════════════════════════════
+  # 14. REGULATORY REPORTING
+  # ═══════════════════════════════════════════════════════════
+  /api/regulatory/sar/draft:
+    post:
+      tags: ["14. Regulatory Reporting"]
+      summary: Prepare SAR draft
+      description: "**BPMN task:** `prepare-sar-draft`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              customerId: "FI-100234999"
+              triggerReason: "Structuring pattern detected — €28,000 in 48h to 4 beneficiaries"
+              caseId: "COMP-2026-0087"
+      responses:
+        "200":
+          description: SAR draft prepared
+          content:
+            application/json:
+              example:
+                sarDraftId: "SAR-DRAFT-a1b2c3d4"
+                status: "DRAFTED"
+                narrative: "Suspicious activity detected for customer FI-100234999. Structuring pattern detected — €28,000 in 48h to 4 beneficiaries."
+                createdAt: "2026-04-15T10:30:00Z"
+
+  /api/regulatory/sar/file:
+    post:
+      tags: ["14. Regulatory Reporting"]
+      summary: File SAR with FIU
+      description: "**BPMN task:** `file-sar-with-fiu`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              customerId: "FI-100234999"
+              sarType: "SAR"
+              sarDraftId: "SAR-DRAFT-a1b2c3d4"
+              narrative: "Suspicious structuring activity..."
+      responses:
+        "200":
+          description: SAR filed
+          content:
+            application/json:
+              example:
+                sarId: "SAR-2026-a1b2c3d4"
+                status: "FILED"
+                filedWith: "Finnish Financial Intelligence Unit (RAP)"
+                filedAt: "2026-04-15T10:30:00Z"
+                confirmationNumber: "FIU-x9y8z7w6"
+
+  # ═══════════════════════════════════════════════════════════
+  # 15. KYC REFRESH
+  # ═══════════════════════════════════════════════════════════
+  /api/compliance/refresh-cohort:
+    get:
+      tags: ["15. KYC Refresh"]
+      summary: Fetch customers due for KYC refresh
+      description: "**BPMN task:** `fetch-kyc-refresh-cohort`"
+      responses:
+        "200":
+          description: Customer cohort
+          content:
+            application/json:
+              example:
+                refreshDate: "2026-04-15T10:30:00Z"
+                cohort:
+                  - customerId: "FI-100234567"
+                    persona: "retail"
+                    lastKycDate: "2025-03-01T00:00:00Z"
+                    riskRating: "LOW"
+                  - customerId: "FI-BIZ-00456789"
+                    persona: "business"
+                    lastKycDate: "2025-02-15T00:00:00Z"
+                    riskRating: "MEDIUM"
+                totalDue: 2
+
+  /api/compliance/batch-report:
+    post:
+      tags: ["15. KYC Refresh"]
+      summary: Generate batch refresh report
+      description: "**BPMN task:** `generate-batch-report`"
+      requestBody:
+        content:
+          application/json:
+            example:
+              totalProcessed: 12
+              approved: 10
+              rejected: 1
+              escalated: 1
+      responses:
+        "200":
+          description: Report generated
+          content:
+            application/json:
+              example:
+                reportId: "RPT-a1b2c3d4"
+                generatedAt: "2026-04-15T10:30:00Z"
+                totalProcessed: 12
+                approved: 10
+                rejected: 1
+                escalated: 1
+
+  # ═══════════════════════════════════════════════════════════
+  # BUSINESS ONBOARDING
+  # ═══════════════════════════════════════════════════════════
+  /api/business-account/register:
+    post:
+      tags: ["Business Onboarding"]
+      summary: Register business account application
+      description: Accepts a business onboarding registration from the portal.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              companyName: "Acme Marine Oy"
+              businessId: "1234567-8"
+              contactName: "Matti Virtanen"
+              email: "matti.virtanen@acmemarine.fi"
+              phone: "+358 40 123 4567"
+              financialProducts: ["business-account", "corporate-card"]
+              assetManagementProducts: []
+              source: "op-portal"
+      responses:
+        "201":
+          description: Registration accepted
+          content:
+            application/json:
+              example:
+                registrationId: "BIZREG-2026-A1B2C3D4"
+                status: "SUBMITTED"
+                submittedAt: "2026-04-23T10:30:00Z"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              examples:
+                missingFields:
+                  value:
+                    error: "VALIDATION_ERROR"
+                    message: "companyName, businessId, contactName, email, and phone are required"
+                noProducts:
+                  value:
+                    error: "VALIDATION_ERROR"
+                    message: "Select at least one product from either product group"
+
+  /api/kyc/business:
+    post:
+      tags: ["Business Onboarding"]
+      summary: Submit business KYC package
+      description: Receives business KYC data and returns a tracking KYC id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              companyName: "Acme Marine Oy"
+              companyRegNumber: "1234567-8"
+              industry: "shipping"
+      responses:
+        "201":
+          description: KYC submission created
+          content:
+            application/json:
+              example:
+                kycId: "KYC-2026-AB12CD34"
+                status: "UNDER_REVIEW"
+                submittedAt: "2026-04-23T10:30:00Z"
+        "400":
+          description: Missing required fields
+          content:
+            application/json:
+              example:
+                error: "MISSING_FIELDS"
+                message: "companyName, companyRegNumber and industry are required"
+
+  # ═══════════════════════════════════════════════════════════
+  # VALIDATION
+  # ═══════════════════════════════════════════════════════════
+  /api/validation/{type}:
+    post:
+      tags: ["Validation"]
+      summary: Validate form submission
+      description: |
+        **BPMN tasks:** `validate-transfer-details`, `validate-loan-application`, `validate-detail-changes`
+
+        Pass `transfer`, `loan`, or `details` as the type parameter.
+      parameters:
+        - name: type
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [transfer, loan, details]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example:
+              amount: 15000
+              beneficiary: "FI85 5000 0150 9876 54"
+              currency: "EUR"
+      responses:
+        "200":
+          description: Validation result
+          content:
+            application/json:
+              example:
+                validationType: "transfer"
+                status: "VALID"
+                validatedFields: ["amount", "beneficiary", "currency"]
+                timestamp: "2026-04-15T10:30:00Z"
+
+  # ═══════════════════════════════════════════════════════════
+  # COMPLIANCE UTILITIES
+  # ═══════════════════════════════════════════════════════════
+  /api/compliance/rule-crosscheck:
+    post:
+      tags: ["Compliance Utilities"]
+      summary: Rule-based cross-check (AI fallback)
+      description: "**BPMN task:** `rule-based-crosscheck` — deterministic fallback when AI inconsistency detection is unavailable"
+      requestBody:
+        content:
+          application/json:
+            example:
+              customerId: "FI-BIZ-00456789"
+              declaredIncome: 2400000
+              creditBureauIncome: 1800000
+      responses:
+        "200":
+          description: Cross-check result
+          content:
+            application/json:
+              example:
+                inconsistencies:
+                  - field: "income"
+                    severity: "MEDIUM"
+                    detail: "Declared income exceeds credit bureau data by >20%"
+                inconsistenciesFound: true
+                method: "rule-based"
+                timestamp: "2026-04-15T10:30:00Z"
+
+  /api/compliance/assign:
+    post:
+      tags: ["Compliance Utilities"]
+      summary: Assign compliance reviewer
+      description: "**BPMN task:** `assign-compliance-reviewer`"
+      requestBody:
+        content:
+          application/json:
+            example:
+              reviewLevel: "SENIOR"
+              caseId: "COMP-2026-0089"
+      responses:
+        "200":
+          description: Reviewer assigned
+          content:
+            application/json:
+              example:
+                assignee: "Mikko Virtanen"
+                reviewLevel: "SENIOR"
+                assignedAt: "2026-04-15T10:30:00Z"
+
+  /api/compliance/sanctions-escalation:
+    post:
+      tags: ["Compliance Utilities"]
+      summary: Trigger immediate sanctions escalation
+      description: "**BPMN task:** `trigger-sanctions-escalation`"
+      requestBody:
+        content:
+          application/json:
+            example:
+              customerId: "FI-100567890"
+              screeningId: "SCR-a1b2c3d4"
+              matchDetails: "EU Consolidated Sanctions match confirmed"
+      responses:
+        "200":
+          description: Escalation triggered
+          content:
+            application/json:
+              example:
+                escalationId: "ESC-a1b2c3d4"
+                status: "TRIGGERED"
+                notified: ["Head of Compliance", "MLRO"]
+                timestamp: "2026-04-15T10:30:00Z"
+
+  # ═══════════════════════════════════════════════════════════
+  # HEALTH & INDEX
+  # ═══════════════════════════════════════════════════════════
+  /api/health:
+    get:
+      summary: Health check
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                status: "ok"
+                service: "op-mock-services"
+                endpoints: 15
+                fastMode: false
+
+  /:
+    get:
+      summary: Endpoint index
+      description: Returns route list and service metadata.
+      responses:
+        "200":
+          content:
+            application/json:
+              example:
+                service: "OP Financial Group - Mock External Services"
+                description: "Simulates all external APIs used by the BPMN processes"
+                usage: "Configure your job workers to call these endpoints instead of real external services"
+                endpoints:
+                  - method: "GET"
+                    path: "/api/health"
+                  - method: "POST"
+                    path: "/api/credit/assessment"
+
+components:
+  schemas:
+    CustomerProfile:
+      type: object
+      properties:
+        customerId:
+          type: string
+        persona:
+          type: string
+          enum: [retail, business]
+        name:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        address:
+          type: string
+        accountOpenDate:
+          type: string
+          format: date
+        kycStatus:
+          type: string
+          enum: [CURRENT, DUE_REFRESH, EXPIRED]
+        previousComplianceFlags:
+          type: integer
+        riskRating:
+          type: string
+          enum: [LOW, MEDIUM, HIGH]
+
+    TransactionHistory:
+      type: object
+      properties:
+        customerId:
+          type: string
+        transactions:
+          type: array
+          items:
+            type: object
+            properties:
+              transactionId:
+                type: string
+              date:
+                type: string
+                format: date-time
+              amount:
+                type: number
+              currency:
+                type: string
+              type:
+                type: string
+                enum: [CREDIT, DEBIT]
+              counterparty:
+                type: string
+              country:
+                type: string
+        summary:
+          type: object
+        anomalyFlags:
+          type: object
+
+    SanctionsRequest:
+      type: object
+      properties:
+        customerName:
+          type: string
+        beneficiaryName:
+          type: string
+        beneficiaryCountry:
+          type: string
+      required: [customerName]
+
+    DocumentExtractionRequest:
+      type: object
+      properties:
+        documentType:
+          type: string
+          enum: [proof_of_identity, proof_of_address, financial_statements, source_of_funds]
+        documentUrl:
+          type: string
+        customerId:
+          type: string
+      required: [documentType]

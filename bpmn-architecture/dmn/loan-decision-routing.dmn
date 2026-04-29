@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+             xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/"
+             xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
+             xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+             id="Definitions_LoanDecisionRouting"
+             name="Loan Decision Routing"
+             namespace="http://camunda.org/schema/1.0/dmn"
+             modeler:executionPlatform="Camunda Cloud"
+             modeler:executionPlatformVersion="8.6.0">
+
+  <decision id="dmn-loan-decision-routing" name="Determine Loan Decision Path">
+    <decisionTable id="dt-loan-decision-routing" hitPolicy="FIRST">
+
+      <input id="i_persona" label="Persona"><inputExpression typeRef="string"><text>persona</text></inputExpression></input>
+      <input id="i_amount" label="Loan Amount"><inputExpression typeRef="number"><text>amount</text></inputExpression></input>
+      <input id="i_creditScore" label="Credit Score"><inputExpression typeRef="number"><text>creditScore</text></inputExpression></input>
+      <input id="i_kycOutcome" label="KYC Outcome"><inputExpression typeRef="string"><text>kycOutcome</text></inputExpression></input>
+      <input id="i_debtRatio" label="Debt-to-Income Ratio (%)"><inputExpression typeRef="number"><text>debtRatio</text></inputExpression></input>
+
+      <output id="o_path" label="Decision Path" name="decisionPath" typeRef="string" />
+      <output id="o_level" label="Underwriting Level" name="underwritingLevel" typeRef="string" />
+
+      <!-- KYC not approved → auto-reject -->
+      <rule id="ldr_r1">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>not("APPROVED")</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"AUTO_REJECT"</text></outputEntry>
+        <outputEntry><text></text></outputEntry>
+      </rule>
+
+      <!-- Very poor credit → auto-reject -->
+      <rule id="ldr_r2">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>&lt; 400</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"AUTO_REJECT"</text></outputEntry>
+        <outputEntry><text></text></outputEntry>
+      </rule>
+
+      <!-- Extreme debt ratio → auto-reject -->
+      <rule id="ldr_r3">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>&gt; 60</text></inputEntry>
+        <outputEntry><text>"AUTO_REJECT"</text></outputEntry>
+        <outputEntry><text></text></outputEntry>
+      </rule>
+
+      <!-- Retail, small loan, good credit → auto-approve -->
+      <rule id="ldr_r4">
+        <inputEntry><text>"retail"</text></inputEntry>
+        <inputEntry><text>&lt;= 25000</text></inputEntry>
+        <inputEntry><text>&gt;= 650</text></inputEntry>
+        <inputEntry><text>"APPROVED"</text></inputEntry>
+        <inputEntry><text>&lt;= 40</text></inputEntry>
+        <outputEntry><text>"AUTO_APPROVE"</text></outputEntry>
+        <outputEntry><text></text></outputEntry>
+      </rule>
+
+      <!-- Retail, larger loan → manual underwriting -->
+      <rule id="ldr_r5">
+        <inputEntry><text>"retail"</text></inputEntry>
+        <inputEntry><text>&gt; 25000</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>"APPROVED"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"MANUAL_UNDERWRITING"</text></outputEntry>
+        <outputEntry><text>"STANDARD"</text></outputEntry>
+      </rule>
+
+      <!-- Business, small financing, good credit → auto-approve -->
+      <rule id="ldr_r6">
+        <inputEntry><text>"business"</text></inputEntry>
+        <inputEntry><text>&lt;= 100000</text></inputEntry>
+        <inputEntry><text>&gt;= 600</text></inputEntry>
+        <inputEntry><text>"APPROVED"</text></inputEntry>
+        <inputEntry><text>&lt;= 35</text></inputEntry>
+        <outputEntry><text>"AUTO_APPROVE"</text></outputEntry>
+        <outputEntry><text></text></outputEntry>
+      </rule>
+
+      <!-- Business, large financing → senior underwriting -->
+      <rule id="ldr_r7">
+        <inputEntry><text>"business"</text></inputEntry>
+        <inputEntry><text>&gt; 100000</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text>"APPROVED"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"MANUAL_UNDERWRITING"</text></outputEntry>
+        <outputEntry><text>"SENIOR"</text></outputEntry>
+      </rule>
+
+      <!-- Default — manual review -->
+      <rule id="ldr_r8">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"MANUAL_UNDERWRITING"</text></outputEntry>
+        <outputEntry><text>"STANDARD"</text></outputEntry>
+      </rule>
+
+    </decisionTable>
+  </decision>
+
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram><dmndi:DMNShape dmnElementRef="dmn-loan-decision-routing"><dc:Bounds x="160" y="80" width="180" height="80" /></dmndi:DMNShape></dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

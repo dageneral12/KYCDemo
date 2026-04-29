@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+             xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/"
+             xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
+             xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+             id="Definitions_ChangeSensitivity"
+             name="Change Sensitivity"
+             namespace="http://camunda.org/schema/1.0/dmn"
+             modeler:executionPlatform="Camunda Cloud"
+             modeler:executionPlatformVersion="8.6.0">
+
+  <decision id="dmn-change-sensitivity" name="Determine Change Sensitivity">
+    <decisionTable id="dt-change-sensitivity" hitPolicy="FIRST">
+
+      <input id="i_field" label="Sensitive Field Changed"><inputExpression typeRef="string"><text>sensitiveFieldChanged</text></inputExpression></input>
+      <input id="i_changeCount" label="Changes in Last 90 Days"><inputExpression typeRef="number"><text>recentChangeCount</text></inputExpression></input>
+
+      <output id="o_sensitivity" label="Sensitivity Level" name="sensitivityLevel" typeRef="string" />
+      <output id="o_requiresKyc" label="Requires KYC" name="requiresKyc" typeRef="boolean" />
+
+      <!-- Tax residency change — always high -->
+      <rule id="cs_r1">
+        <inputEntry><text>"taxResidency"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"HIGH"</text></outputEntry>
+        <outputEntry><text>true</text></outputEntry>
+      </rule>
+
+      <!-- Address to PO Box -->
+      <rule id="cs_r2">
+        <inputEntry><text>"addressToPoBox"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"MEDIUM"</text></outputEntry>
+        <outputEntry><text>true</text></outputEntry>
+      </rule>
+
+      <!-- Name change -->
+      <rule id="cs_r3">
+        <inputEntry><text>"name"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"MEDIUM"</text></outputEntry>
+        <outputEntry><text>true</text></outputEntry>
+      </rule>
+
+      <!-- Address change with high frequency -->
+      <rule id="cs_r4">
+        <inputEntry><text>"address"</text></inputEntry>
+        <inputEntry><text>&gt; 2</text></inputEntry>
+        <outputEntry><text>"MEDIUM"</text></outputEntry>
+        <outputEntry><text>true</text></outputEntry>
+      </rule>
+
+      <!-- Normal address change -->
+      <rule id="cs_r5">
+        <inputEntry><text>"address"</text></inputEntry>
+        <inputEntry><text>&lt;= 2</text></inputEntry>
+        <outputEntry><text>"LOW"</text></outputEntry>
+        <outputEntry><text>false</text></outputEntry>
+      </rule>
+
+      <!-- Email/phone only — low risk -->
+      <rule id="cs_r6">
+        <inputEntry><text>"email","phone"</text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"LOW"</text></outputEntry>
+        <outputEntry><text>false</text></outputEntry>
+      </rule>
+
+      <!-- Default -->
+      <rule id="cs_r7">
+        <inputEntry><text></text></inputEntry>
+        <inputEntry><text></text></inputEntry>
+        <outputEntry><text>"LOW"</text></outputEntry>
+        <outputEntry><text>false</text></outputEntry>
+      </rule>
+
+    </decisionTable>
+  </decision>
+
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram><dmndi:DMNShape dmnElementRef="dmn-change-sensitivity"><dc:Bounds x="160" y="80" width="180" height="80" /></dmndi:DMNShape></dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

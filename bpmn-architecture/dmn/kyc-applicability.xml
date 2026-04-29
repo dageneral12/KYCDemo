@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+             xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/"
+             xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
+             xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+             id="Definitions_KycApplicability"
+             name="KYC Applicability"
+             namespace="http://camunda.org/schema/1.0/dmn"
+             modeler:executionPlatform="Camunda Cloud"
+             modeler:executionPlatformVersion="8.6.0">
+
+  <decision id="dmn-kyc-applicability" name="Determine KYC Applicability">
+    <decisionTable id="dt-kyc-applicability" hitPolicy="FIRST">
+
+      <!-- Inputs -->
+      <input id="input_requestType" label="Request Type">
+        <inputExpression id="ie_requestType" typeRef="string">
+          <text>requestType</text>
+        </inputExpression>
+      </input>
+
+      <input id="input_persona" label="Persona">
+        <inputExpression id="ie_persona" typeRef="string">
+          <text>persona</text>
+        </inputExpression>
+      </input>
+
+      <input id="input_amount" label="Amount">
+        <inputExpression id="ie_amount" typeRef="number">
+          <text>amount</text>
+        </inputExpression>
+      </input>
+
+      <input id="input_destCountry" label="Destination Country Risk">
+        <inputExpression id="ie_destCountry" typeRef="string">
+          <text>destinationCountryRisk</text>
+        </inputExpression>
+      </input>
+
+      <input id="input_isNewBeneficiary" label="New Beneficiary?">
+        <inputExpression id="ie_isNewBeneficiary" typeRef="boolean">
+          <text>isNewBeneficiary</text>
+        </inputExpression>
+      </input>
+
+      <input id="input_changedFields" label="Changed Fields">
+        <inputExpression id="ie_changedFields" typeRef="string">
+          <text>sensitiveFieldChanged</text>
+        </inputExpression>
+      </input>
+
+      <!-- Outputs -->
+      <output id="output_kycRequired" label="KYC Required" name="kycRequired" typeRef="boolean" />
+      <output id="output_kycScope" label="KYC Scope" name="kycScope" typeRef="string" />
+
+      <!-- Rule 1: Large payment transfer -->
+      <rule id="rule_large_transfer">
+        <inputEntry id="r1_requestType"><text>"payment-transfer"</text></inputEntry>
+        <inputEntry id="r1_persona"><text></text></inputEntry>
+        <inputEntry id="r1_amount"><text>&gt;= 15000</text></inputEntry>
+        <inputEntry id="r1_country"><text></text></inputEntry>
+        <inputEntry id="r1_newBen"><text></text></inputEntry>
+        <inputEntry id="r1_changed"><text></text></inputEntry>
+        <outputEntry id="r1_required"><text>true</text></outputEntry>
+        <outputEntry id="r1_scope"><text>"FULL"</text></outputEntry>
+      </rule>
+
+      <!-- Rule 2: High-risk destination -->
+      <rule id="rule_highrisk_dest">
+        <inputEntry id="r2_requestType"><text>"payment-transfer"</text></inputEntry>
+        <inputEntry id="r2_persona"><text></text></inputEntry>
+        <inputEntry id="r2_amount"><text></text></inputEntry>
+        <inputEntry id="r2_country"><text>"HIGH"</text></inputEntry>
+        <inputEntry id="r2_newBen"><text></text></inputEntry>
+        <inputEntry id="r2_changed"><text></text></inputEntry>
+        <outputEntry id="r2_required"><text>true</text></outputEntry>
+        <outputEntry id="r2_scope"><text>"FULL"</text></outputEntry>
+      </rule>
+
+      <!-- Rule 3: New beneficiary transfer -->
+      <rule id="rule_new_beneficiary">
+        <inputEntry id="r3_requestType"><text>"payment-transfer"</text></inputEntry>
+        <inputEntry id="r3_persona"><text></text></inputEntry>
+        <inputEntry id="r3_amount"><text></text></inputEntry>
+        <inputEntry id="r3_country"><text></text></inputEntry>
+        <inputEntry id="r3_newBen"><text>true</text></inputEntry>
+        <inputEntry id="r3_changed"><text></text></inputEntry>
+        <outputEntry id="r3_required"><text>true</text></outputEntry>
+        <outputEntry id="r3_scope"><text>"SIMPLIFIED"</text></outputEntry>
+      </rule>
+
+      <!-- Rule 4: All loan applications -->
+      <rule id="rule_loan">
+        <inputEntry id="r4_requestType"><text>"loan-application"</text></inputEntry>
+        <inputEntry id="r4_persona"><text></text></inputEntry>
+        <inputEntry id="r4_amount"><text></text></inputEntry>
+        <inputEntry id="r4_country"><text></text></inputEntry>
+        <inputEntry id="r4_newBen"><text></text></inputEntry>
+        <inputEntry id="r4_changed"><text></text></inputEntry>
+        <outputEntry id="r4_required"><text>true</text></outputEntry>
+        <outputEntry id="r4_scope"><text>"FULL"</text></outputEntry>
+      </rule>
+
+      <!-- Rule 5: Tax residency change -->
+      <rule id="rule_tax_change">
+        <inputEntry id="r5_requestType"><text>"customer-details-update"</text></inputEntry>
+        <inputEntry id="r5_persona"><text></text></inputEntry>
+        <inputEntry id="r5_amount"><text></text></inputEntry>
+        <inputEntry id="r5_country"><text></text></inputEntry>
+        <inputEntry id="r5_newBen"><text></text></inputEntry>
+        <inputEntry id="r5_changed"><text>"taxResidency"</text></inputEntry>
+        <outputEntry id="r5_required"><text>true</text></outputEntry>
+        <outputEntry id="r5_scope"><text>"FULL"</text></outputEntry>
+      </rule>
+
+      <!-- Rule 6: Address to PO Box -->
+      <rule id="rule_pobox">
+        <inputEntry id="r6_requestType"><text>"customer-details-update"</text></inputEntry>
+        <inputEntry id="r6_persona"><text></text></inputEntry>
+        <inputEntry id="r6_amount"><text></text></inputEntry>
+        <inputEntry id="r6_country"><text></text></inputEntry>
+        <inputEntry id="r6_newBen"><text></text></inputEntry>
+        <inputEntry id="r6_changed"><text>"addressToPoBox"</text></inputEntry>
+        <outputEntry id="r6_required"><text>true</text></outputEntry>
+        <outputEntry id="r6_scope"><text>"SIMPLIFIED"</text></outputEntry>
+      </rule>
+
+      <!-- Rule 7: Periodic refresh -->
+      <rule id="rule_periodic">
+        <inputEntry id="r7_requestType"><text>"periodic-refresh"</text></inputEntry>
+        <inputEntry id="r7_persona"><text></text></inputEntry>
+        <inputEntry id="r7_amount"><text></text></inputEntry>
+        <inputEntry id="r7_country"><text></text></inputEntry>
+        <inputEntry id="r7_newBen"><text></text></inputEntry>
+        <inputEntry id="r7_changed"><text></text></inputEntry>
+        <outputEntry id="r7_required"><text>true</text></outputEntry>
+        <outputEntry id="r7_scope"><text>"FULL"</text></outputEntry>
+      </rule>
+
+      <!-- Rule 8: Ad-hoc review -->
+      <rule id="rule_adhoc">
+        <inputEntry id="r8_requestType"><text>"adhoc-review"</text></inputEntry>
+        <inputEntry id="r8_persona"><text></text></inputEntry>
+        <inputEntry id="r8_amount"><text></text></inputEntry>
+        <inputEntry id="r8_country"><text></text></inputEntry>
+        <inputEntry id="r8_newBen"><text></text></inputEntry>
+        <inputEntry id="r8_changed"><text></text></inputEntry>
+        <outputEntry id="r8_required"><text>true</text></outputEntry>
+        <outputEntry id="r8_scope"><text>"FULL"</text></outputEntry>
+      </rule>
+
+      <!-- Rule 9: Default — low-risk detail change -->
+      <rule id="rule_default">
+        <inputEntry id="r9_requestType"><text></text></inputEntry>
+        <inputEntry id="r9_persona"><text></text></inputEntry>
+        <inputEntry id="r9_amount"><text></text></inputEntry>
+        <inputEntry id="r9_country"><text></text></inputEntry>
+        <inputEntry id="r9_newBen"><text></text></inputEntry>
+        <inputEntry id="r9_changed"><text></text></inputEntry>
+        <outputEntry id="r9_required"><text>false</text></outputEntry>
+        <outputEntry id="r9_scope"><text>"NONE"</text></outputEntry>
+      </rule>
+
+    </decisionTable>
+  </decision>
+
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="DMNDiagram_KycApplicability">
+      <dmndi:DMNShape id="Shape_kyc_applicability" dmnElementRef="dmn-kyc-applicability">
+        <dc:Bounds x="160" y="80" width="180" height="80" />
+      </dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+
+</definitions>

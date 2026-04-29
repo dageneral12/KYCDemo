@@ -1,0 +1,179 @@
+{
+  "executionPlatform": "Camunda Cloud",
+  "executionPlatformVersion": "8.6.0",
+  "exporter": { "name": "form-js", "version": "1.0.0" },
+  "schemaVersion": 16,
+  "id": "form-sar-preparation",
+  "type": "default",
+  "components": [
+    {
+      "type": "text",
+      "id": "header",
+      "text": "# SAR/STR Filing Review\nReview the draft Suspicious Activity Report before submission to the Financial Intelligence Unit (FIU)."
+    },
+    { "type": "separator", "id": "sep_1" },
+    {
+      "type": "text",
+      "id": "section_subject",
+      "text": "## Report Subject"
+    },
+    {
+      "type": "textfield",
+      "id": "f_custId",
+      "key": "customerId",
+      "label": "Customer ID",
+      "readonly": true,
+      "layout": { "row": "r_subj", "columns": 4 }
+    },
+    {
+      "type": "textfield",
+      "id": "f_custName",
+      "key": "customerName",
+      "label": "Customer / Entity Name",
+      "readonly": true,
+      "layout": { "row": "r_subj", "columns": 4 }
+    },
+    {
+      "type": "textfield",
+      "id": "f_persona",
+      "key": "persona",
+      "label": "Customer Type",
+      "readonly": true,
+      "layout": { "row": "r_subj", "columns": 4 }
+    },
+    { "type": "separator", "id": "sep_2" },
+    {
+      "type": "text",
+      "id": "section_trigger",
+      "text": "## Trigger Information"
+    },
+    {
+      "type": "textfield",
+      "id": "f_triggerSource",
+      "key": "triggerSource",
+      "label": "Review Trigger Source",
+      "readonly": true,
+      "layout": { "row": "r_trigger", "columns": 6 }
+    },
+    {
+      "type": "textfield",
+      "id": "f_triggerReason",
+      "key": "triggerReason",
+      "label": "Trigger Reason",
+      "readonly": true,
+      "layout": { "row": "r_trigger", "columns": 6 }
+    },
+    {
+      "type": "textarea",
+      "id": "f_caseSummary",
+      "key": "caseSummary",
+      "label": "Case Summary (AI-generated)",
+      "readonly": true,
+      "description": "Auto-generated summary of the case. Review for accuracy before including in SAR."
+    },
+    { "type": "separator", "id": "sep_3" },
+    {
+      "type": "text",
+      "id": "section_suspicious",
+      "text": "## Suspicious Activity Details"
+    },
+    {
+      "type": "select",
+      "id": "f_sarType",
+      "key": "sarType",
+      "label": "Report Type",
+      "validate": { "required": true },
+      "values": [
+        { "label": "SAR — Suspicious Activity Report", "value": "SAR" },
+        { "label": "STR — Suspicious Transaction Report", "value": "STR" },
+        { "label": "CTR — Currency Transaction Report", "value": "CTR" }
+      ]
+    },
+    {
+      "type": "taglist",
+      "id": "f_indicators",
+      "key": "suspiciousIndicators",
+      "label": "Suspicious Activity Indicators",
+      "values": [
+        { "label": "Structuring / smurfing", "value": "structuring" },
+        { "label": "Unusual transaction pattern", "value": "unusual_pattern" },
+        { "label": "Inconsistent with customer profile", "value": "profile_inconsistency" },
+        { "label": "High-risk jurisdiction", "value": "high_risk_jurisdiction" },
+        { "label": "Sanctions list match", "value": "sanctions_match" },
+        { "label": "PEP involvement", "value": "pep_involvement" },
+        { "label": "Adverse media", "value": "adverse_media" },
+        { "label": "Source of funds concern", "value": "source_of_funds" },
+        { "label": "Identity concerns", "value": "identity_concerns" },
+        { "label": "Third-party involvement", "value": "third_party" }
+      ]
+    },
+    {
+      "type": "textarea",
+      "id": "f_narrative",
+      "key": "sarNarrative",
+      "label": "SAR Narrative",
+      "validate": { "required": true, "minLength": 100 },
+      "description": "Detailed narrative describing the suspicious activity, the evidence, and why it is being reported."
+    },
+    {
+      "type": "textarea",
+      "id": "f_transactions",
+      "key": "relevantTransactions",
+      "label": "Relevant Transactions",
+      "description": "List key transactions involved (dates, amounts, counterparties)."
+    },
+    { "type": "separator", "id": "sep_4" },
+    {
+      "type": "text",
+      "id": "section_actions",
+      "text": "## Actions Taken"
+    },
+    {
+      "type": "checklist",
+      "id": "f_actionsTaken",
+      "key": "actionsTaken",
+      "label": "Actions already taken",
+      "values": [
+        { "label": "Account frozen / restricted", "value": "account_frozen" },
+        { "label": "Enhanced monitoring applied", "value": "enhanced_monitoring" },
+        { "label": "Customer contacted", "value": "customer_contacted" },
+        { "label": "Internal investigation completed", "value": "investigation_complete" },
+        { "label": "Law enforcement notified separately", "value": "law_enforcement" }
+      ]
+    },
+    { "type": "separator", "id": "sep_5" },
+    {
+      "type": "text",
+      "id": "section_approval",
+      "text": "## Filing Approval"
+    },
+    {
+      "type": "select",
+      "id": "f_filingDecision",
+      "key": "sarFilingDecision",
+      "label": "Filing Decision",
+      "validate": { "required": true },
+      "values": [
+        { "label": "Approve — file with FIU", "value": "APPROVE_FILING" },
+        { "label": "Return for revision", "value": "RETURN_REVISION" },
+        { "label": "Reject — insufficient grounds for filing", "value": "REJECT_FILING" }
+      ]
+    },
+    {
+      "type": "textarea",
+      "id": "f_approverNotes",
+      "key": "sarApproverNotes",
+      "label": "Approver Notes"
+    },
+    {
+      "type": "checkbox",
+      "id": "f_confirmFiling",
+      "key": "confirmSarFiling",
+      "label": "I confirm this report is accurate, complete, and ready for submission to the Financial Intelligence Unit.",
+      "validate": { "required": true },
+      "conditional": {
+        "hide": "=sarFilingDecision != \"APPROVE_FILING\""
+      }
+    }
+  ]
+}

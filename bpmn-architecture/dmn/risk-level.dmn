@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+             xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/"
+             xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
+             xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+             id="Definitions_RiskLevel"
+             name="Risk Level"
+             namespace="http://camunda.org/schema/1.0/dmn"
+             modeler:executionPlatform="Camunda Cloud"
+             modeler:executionPlatformVersion="8.6.0">
+
+  <decision id="dmn-risk-level" name="Determine Risk Level">
+    <decisionTable id="dt-risk-level" hitPolicy="FIRST">
+
+      <input id="input_riskScore" label="Risk Score">
+        <inputExpression id="ie_riskScore" typeRef="number">
+          <text>riskScore</text>
+        </inputExpression>
+      </input>
+
+      <output id="output_riskLevel" label="Risk Level" name="riskLevel" typeRef="string" />
+
+      <!-- Rule 1: High risk -->
+      <rule id="rule_high">
+        <inputEntry id="ie_high"><text>&gt;= 70</text></inputEntry>
+        <outputEntry id="oe_high"><text>"HIGH"</text></outputEntry>
+      </rule>
+
+      <!-- Rule 2: Medium risk -->
+      <rule id="rule_medium">
+        <inputEntry id="ie_medium"><text>[40..70)</text></inputEntry>
+        <outputEntry id="oe_medium"><text>"MEDIUM"</text></outputEntry>
+      </rule>
+
+      <!-- Rule 3: Low risk -->
+      <rule id="rule_low">
+        <inputEntry id="ie_low"><text>[15..40)</text></inputEntry>
+        <outputEntry id="oe_low"><text>"LOW"</text></outputEntry>
+      </rule>
+
+      <!-- Rule 4: No risk -->
+      <rule id="rule_none">
+        <inputEntry id="ie_none"><text>&lt; 15</text></inputEntry>
+        <outputEntry id="oe_none"><text>"NONE"</text></outputEntry>
+      </rule>
+
+    </decisionTable>
+  </decision>
+
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="DMNDiagram_RiskLevel">
+      <dmndi:DMNShape id="Shape_decision" dmnElementRef="dmn-risk-level">
+        <dc:Bounds x="160" y="80" width="180" height="80" />
+      </dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+
+</definitions>

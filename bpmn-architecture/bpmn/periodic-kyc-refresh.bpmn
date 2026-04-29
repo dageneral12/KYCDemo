@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+                  xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+                  id="Definitions_PeriodicKycRefresh"
+                  targetNamespace="http://bpmn.io/schema/bpmn"
+                  modeler:executionPlatform="Camunda Cloud"
+                  modeler:executionPlatformVersion="8.6.0">
+
+  <bpmn:process id="periodic-kyc-refresh" name="Periodic KYC Refresh" isExecutable="true">
+
+    <bpmn:startEvent id="start_timer" name="Monthly refresh trigger">
+      <bpmn:timerEventDefinition><bpmn:timeCycle>0 0 2 1 * ?</bpmn:timeCycle></bpmn:timerEventDefinition>
+      <bpmn:outgoing>f1</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <bpmn:serviceTask id="task_fetch_cohort" name="Fetch customer cohort due for refresh">
+      <bpmn:extensionElements><zeebe:taskDefinition type="fetch-kyc-refresh-cohort" /></bpmn:extensionElements>
+      <bpmn:incoming>f1</bpmn:incoming>
+      <bpmn:outgoing>f2</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <!-- Multi-instance subprocess: iterate over customer cohort -->
+    <bpmn:subProcess id="sub_per_customer" name="Per-customer KYC refresh">
+      <bpmn:multiInstanceLoopCharacteristics>
+        <bpmn:extensionElements>
+          <zeebe:loopCharacteristics inputCollection="= refreshCohort" inputElement="customer" />
+        </bpmn:extensionElements>
+      </bpmn:multiInstanceLoopCharacteristics>
+      <bpmn:incoming>f2</bpmn:incoming>
+      <bpmn:outgoing>f3</bpmn:outgoing>
+
+      <bpmn:startEvent id="sub_start" name="Customer refresh started">
+        <bpmn:outgoing>sf1</bpmn:outgoing>
+      </bpmn:startEvent>
+
+      <bpmn:callActivity id="call_kyc" name="KYC Evaluation">
+        <bpmn:extensionElements>
+          <zeebe:calledElement processId="kyc-evaluation" propagateAllChildVariables="false" />
+          <zeebe:ioMapping>
+            <zeebe:input source="= customer.customerId" target="customerId" />
+            <zeebe:input source="= customer.persona" target="persona" />
+            <zeebe:input source="= &quot;periodic-refresh&quot;" target="requestType" />
+            <zeebe:input source="= {}" target="formData" />
+          </zeebe:ioMapping>
+          <zeebe:ioMapping>
+            <zeebe:output source="= kycOutcome" target="kycOutcome" />
+            <zeebe:output source="= riskLevel" target="riskLevel" />
+          </zeebe:ioMapping>
+        </bpmn:extensionElements>
+        <bpmn:incoming>sf1</bpmn:incoming>
+        <bpmn:outgoing>sf2</bpmn:outgoing>
+      </bpmn:callActivity>
+
+      <bpmn:serviceTask id="task_update_status" name="Update customer KYC status">
+        <bpmn:extensionElements><zeebe:taskDefinition type="update-customer-kyc-status" /></bpmn:extensionElements>
+        <bpmn:incoming>sf2</bpmn:incoming>
+        <bpmn:outgoing>sf3</bpmn:outgoing>
+      </bpmn:serviceTask>
+
+      <bpmn:endEvent id="sub_end" name="Customer refresh complete">
+        <bpmn:incoming>sf3</bpmn:incoming>
+      </bpmn:endEvent>
+
+      <bpmn:sequenceFlow id="sf1" sourceRef="sub_start" targetRef="call_kyc" />
+      <bpmn:sequenceFlow id="sf2" sourceRef="call_kyc" targetRef="task_update_status" />
+      <bpmn:sequenceFlow id="sf3" sourceRef="task_update_status" targetRef="sub_end" />
+    </bpmn:subProcess>
+
+    <bpmn:serviceTask id="task_generate_report" name="Generate batch refresh report">
+      <bpmn:extensionElements><zeebe:taskDefinition type="generate-batch-report" /></bpmn:extensionElements>
+      <bpmn:incoming>f3</bpmn:incoming>
+      <bpmn:outgoing>f4</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="end_refresh_complete" name="Refresh batch complete">
+      <bpmn:incoming>f4</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="f1" sourceRef="start_timer" targetRef="task_fetch_cohort" />
+    <bpmn:sequenceFlow id="f2" sourceRef="task_fetch_cohort" targetRef="sub_per_customer" />
+    <bpmn:sequenceFlow id="f3" sourceRef="sub_per_customer" targetRef="task_generate_report" />
+    <bpmn:sequenceFlow id="f4" sourceRef="task_generate_report" targetRef="end_refresh_complete" />
+  </bpmn:process>
+
+  <bpmndi:BPMNDiagram id="BPMNDiagram_PKR">
+    <bpmndi:BPMNPlane id="BPMNPlane_PKR" bpmnElement="periodic-kyc-refresh">
+      <bpmndi:BPMNShape id="PKR_s" bpmnElement="start_timer"><dc:Bounds x="152" y="192" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PKR_fc" bpmnElement="task_fetch_cohort"><dc:Bounds x="240" y="170" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PKR_sub" bpmnElement="sub_per_customer" isExpanded="true"><dc:Bounds x="400" y="110" width="420" height="200" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PKR_ss" bpmnElement="sub_start"><dc:Bounds x="430" y="192" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PKR_kyc" bpmnElement="call_kyc"><dc:Bounds x="510" y="170" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PKR_us" bpmnElement="task_update_status"><dc:Bounds x="660" y="170" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PKR_se" bpmnElement="sub_end"><dc:Bounds x="780" y="192" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PKR_gr" bpmnElement="task_generate_report"><dc:Bounds x="880" y="170" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="PKR_e" bpmnElement="end_refresh_complete"><dc:Bounds x="1032" y="192" width="36" height="36" /></bpmndi:BPMNShape>
+      <!-- Edges -->
+      <bpmndi:BPMNEdge id="PKRe1" bpmnElement="f1"><di:waypoint x="188" y="210" /><di:waypoint x="240" y="210" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="PKRe2" bpmnElement="f2"><di:waypoint x="340" y="210" /><di:waypoint x="400" y="210" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="PKRe3" bpmnElement="f3"><di:waypoint x="820" y="210" /><di:waypoint x="880" y="210" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="PKRe4" bpmnElement="f4"><di:waypoint x="980" y="210" /><di:waypoint x="1032" y="210" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="PKResf1" bpmnElement="sf1"><di:waypoint x="466" y="210" /><di:waypoint x="510" y="210" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="PKResf2" bpmnElement="sf2"><di:waypoint x="610" y="210" /><di:waypoint x="660" y="210" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="PKResf3" bpmnElement="sf3"><di:waypoint x="760" y="210" /><di:waypoint x="780" y="210" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

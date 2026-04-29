@@ -1,0 +1,467 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+                  xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+                  id="Definitions_KycEvaluationAgentic"
+                  targetNamespace="http://bpmn.io/schema/bpmn"
+                  modeler:executionPlatform="Camunda Cloud"
+                  modeler:executionPlatformVersion="8.8.0">
+
+  <bpmn:process id="kyc-evaluation" name="KYC Evaluation (Agentic)" isExecutable="true">
+
+    <!-- ═════════════════════════════════════════════════════════════ -->
+    <!-- START                                                        -->
+    <!-- ═════════════════════════════════════════════════════════════ -->
+    <bpmn:startEvent id="start_kyc" name="KYC evaluation started">
+      <bpmn:outgoing>f_start_to_risk</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <!-- ═════════════════════════════════════════════════════════════ -->
+    <!-- PHASE 1: Risk Assessment (deterministic — unchanged)         -->
+    <!-- ═════════════════════════════════════════════════════════════ -->
+    <bpmn:callActivity id="call_risk_assessment" name="Risk Assessment">
+      <bpmn:extensionElements>
+        <zeebe:calledElement processId="risk-assessment" propagateAllChildVariables="false" />
+        <zeebe:ioMapping>
+          <zeebe:input source="= customerId" target="customerId" />
+          <zeebe:input source="= persona" target="persona" />
+          <zeebe:input source="= requestType" target="requestType" />
+          <zeebe:input source="= formData" target="formData" />
+        </zeebe:ioMapping>
+        <zeebe:ioMapping>
+          <zeebe:output source="= riskScore" target="riskScore" />
+          <zeebe:output source="= riskLevel" target="riskLevel" />
+          <zeebe:output source="= riskFactors" target="riskFactors" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>f_start_to_risk</bpmn:incoming>
+      <bpmn:outgoing>f_risk_to_required</bpmn:outgoing>
+    </bpmn:callActivity>
+
+    <!-- ═════════════════════════════════════════════════════════════ -->
+    <!-- PHASE 2: Determine required checks (deterministic DMN)       -->
+    <!-- ═════════════════════════════════════════════════════════════ -->
+    <bpmn:businessRuleTask id="task_required_checks" name="Determine required checks">
+      <bpmn:extensionElements>
+        <zeebe:calledDecision decisionId="dmn-required-checks" resultVariable="requiredChecks" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>f_risk_to_required</bpmn:incoming>
+      <bpmn:outgoing>f_required_to_agent</bpmn:outgoing>
+    </bpmn:businessRuleTask>
+
+    <!-- ═════════════════════════════════════════════════════════════ -->
+    <!-- PHASE 3: AGENTIC INVESTIGATION (ad-hoc subprocess)           -->
+    <!--                                                              -->
+    <!-- This replaces the old parallel gateway with 4 fixed branches.-->
+    <!-- The AI Agent connector decides which tools to call, in what  -->
+    <!-- order, based on context (risk level, request type, results   -->
+    <!-- from previous tool calls). The ad-hoc subprocess uses the    -->
+    <!-- job worker implementation type with the AI Agent Sub-process -->
+    <!-- connector template applied.                                  -->
+    <!--                                                              -->
+    <!-- The LLM receives:                                            -->
+    <!--   - System prompt: compliance investigation policy            -->
+    <!--   - User prompt: current case context (risk, request, data)  -->
+    <!--   - Tool definitions: auto-resolved from activities below    -->
+    <!--                                                              -->
+    <!-- The LLM decides which tools to activate. After each tool     -->
+    <!-- completes, the LLM re-evaluates whether more investigation   -->
+    <!-- is needed. This loop continues until the completion          -->
+    <!-- condition is met or the LLM declares investigation complete. -->
+    <!-- ═════════════════════════════════════════════════════════════ -->
+    <bpmn:adHocSubProcess id="adhoc_investigation" name="Compliance Investigation Agent" cancelRemainingInstances="true">
+      <bpmn:extensionElements>
+        <!-- AI Agent Sub-process connector (job worker implementation) -->
+        <zeebe:taskDefinition type="io.camunda:ai-agent-subprocess:1" />
+        <zeebe:properties>
+          <!-- ─── Model Provider ─── -->
+          <zeebe:property name="provider" value="anthropic" />
+          <zeebe:property name="apiKey" value="{{secrets.ANTHROPIC_API_KEY}}" />
+          <zeebe:property name="model" value="claude-sonnet-4-20250514" />
+          <zeebe:property name="maxTokens" value="4096" />
+          <zeebe:property name="temperature" value="0.1" />
+
+          <!-- ─── System Prompt ─── -->
+          <zeebe:property name="systemPrompt" value="You are a compliance investigation agent for OP Financial Group, a Finnish bank.
+
+Your role is to investigate flagged customer requests by selecting and executing the appropriate compliance checks. You operate within a regulated banking environment — your investigation must be thorough, evidence-based, and auditable.
+
+CONTEXT PROVIDED TO YOU:
+- Customer ID, persona (retail/business), request type
+- Risk score and risk level (from deterministic scoring)
+- Required checks (from policy rules — these are MANDATORY)
+- Form data (the customer's request details)
+
+INVESTIGATION RULES:
+1. ALWAYS execute sanctions screening — this is mandatory for every investigation regardless of risk level.
+2. Execute all checks marked as required by the policy rules (requiredChecks variable).
+3. Based on initial results, you MAY call additional tools if you discover evidence that warrants further investigation.
+4. For HIGH risk cases, always run the full investigation suite.
+5. When you have sufficient evidence, summarize your findings and declare investigation complete.
+6. If you encounter an error with any tool, note it and continue with remaining tools.
+7. Never make a final KYC decision — your job is to gather evidence. The decision is made by deterministic rules and human reviewers after you finish.
+
+COMPLETION CRITERIA:
+- All mandatory checks have been executed
+- Results have been aggregated
+- A customer context summary has been generated
+- You have no further tools to call that would add material evidence
+
+GUARDRAILS:
+- Maximum 15 tool calls per investigation
+- Do not call the same tool more than twice unless the first call returned an error
+- Always call 'Record investigation findings' as your final action" />
+
+          <!-- ─── User Prompt ─── -->
+          <zeebe:property name="userPrompt" value="Investigate the following case:
+
+Customer: {{customerId}} ({{persona}})
+Request type: {{requestType}}
+Risk level: {{riskLevel}} (score: {{riskScore}}/100)
+Risk factors: {{riskFactors}}
+Required checks: {{requiredChecks}}
+
+Form data: {{formData}}
+
+Begin your investigation by executing the mandatory checks, then determine if additional investigation is warranted based on what you find." />
+
+          <!-- ─── Agent Settings ─── -->
+          <zeebe:property name="maxToolCalls" value="15" />
+          <zeebe:property name="memoryStrategy" value="full" />
+        </zeebe:properties>
+
+        <!-- ─── Output collection: gather results from each tool call ─── -->
+        <zeebe:adHoc outputCollection="investigationResults" outputElement="= toolResult" />
+      </bpmn:extensionElements>
+
+      <bpmn:incoming>f_required_to_agent</bpmn:incoming>
+      <bpmn:outgoing>f_agent_to_routing</bpmn:outgoing>
+
+      <!-- ─── Completion condition ─── -->
+      <bpmn:completionCondition xsi:type="bpmn:tFormalExpression">= investigationComplete = true</bpmn:completionCondition>
+
+      <!-- ═══ TOOL 1: Sanctions Screening ═══ -->
+      <bpmn:serviceTask id="tool_sanctions" name="Screen against sanctions lists">
+        <bpmn:documentation>Use this tool to screen the customer and any beneficiaries against international sanctions lists (EU, UN, OFAC). This is MANDATORY for every investigation. Inputs: customerId, beneficiaryName (if applicable). Returns: screeningOutcome (CLEAR/HIT), matchDetails.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <zeebe:taskDefinition type="call-sanctions-api" retries="3" />
+        </bpmn:extensionElements>
+      </bpmn:serviceTask>
+
+      <!-- ═══ TOOL 2: PEP Screening ═══ -->
+      <bpmn:serviceTask id="tool_pep" name="Screen for politically exposed persons">
+        <bpmn:documentation>Use this tool to check if the customer or beneficial owners are Politically Exposed Persons (PEPs). Required for FULL scope KYC and HIGH/MEDIUM risk. Returns: pepHits list.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <zeebe:taskDefinition type="call-pep-screening-api" retries="3" />
+        </bpmn:extensionElements>
+      </bpmn:serviceTask>
+
+      <!-- ═══ TOOL 3: Adverse Media Screening ═══ -->
+      <bpmn:serviceTask id="tool_adverse_media" name="Screen adverse media sources">
+        <bpmn:documentation>Use this tool to search news and media databases for negative coverage about the customer or their business. Use for HIGH risk cases or when other checks reveal concerns. Returns: adverseMediaHits list.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <zeebe:taskDefinition type="call-adverse-media-api" retries="3" />
+        </bpmn:extensionElements>
+      </bpmn:serviceTask>
+
+      <!-- ═══ TOOL 4: Request and Validate Documents ═══ -->
+      <bpmn:callActivity id="tool_documents" name="Collect and validate documents">
+        <bpmn:documentation>Use this tool when documents are required (proof of identity, proof of address, financial statements, source of funds). This triggers a document collection subprocess that requests documents from the customer, waits for upload, and validates them (with AI extraction). Use when requiredChecks.requiresDocumentCollection is true, or when you discover evidence that warrants source-of-funds documentation. Returns: documentsStatus (COMPLETE/INCOMPLETE/TIMEOUT), validationResults.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <zeebe:calledElement processId="document-collection" propagateAllChildVariables="false" />
+          <zeebe:ioMapping>
+            <zeebe:input source="= customerId" target="customerId" />
+            <zeebe:input source="= persona" target="persona" />
+            <zeebe:input source="= requestType" target="requestType" />
+            <zeebe:input source="= riskLevel" target="riskLevel" />
+          </zeebe:ioMapping>
+          <zeebe:ioMapping>
+            <zeebe:output source="= documentsStatus" target="documentsStatus" />
+            <zeebe:output source="= uploadedDocuments" target="uploadedDocuments" />
+            <zeebe:output source="= validationResults" target="validationResults" />
+          </zeebe:ioMapping>
+        </bpmn:extensionElements>
+      </bpmn:callActivity>
+
+      <!-- ═══ TOOL 5: Query Trade Register ═══ -->
+      <bpmn:serviceTask id="tool_trade_register" name="Query company trade register">
+        <bpmn:documentation>Use this tool for BUSINESS customers to verify company registration, directors, beneficial ownership, and status from the Finnish Trade Register (PRH). Useful for detecting discrepancies between declared and registered company details. Returns: companyStatus, registeredDirectors, beneficialOwners, registrationDate.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <zeebe:taskDefinition type="query-trade-register" />
+        </bpmn:extensionElements>
+      </bpmn:serviceTask>
+
+      <!-- ═══ TOOL 6: Query Credit Bureau ═══ -->
+      <bpmn:serviceTask id="tool_credit_bureau" name="Query credit bureau data">
+        <bpmn:documentation>Use this tool to retrieve credit history and existing obligations for the customer. Primarily used for loan applications but also useful when investigating financial inconsistencies. Returns: creditScore, existingObligations, paymentHistory.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <zeebe:taskDefinition type="query-credit-bureau" />
+        </bpmn:extensionElements>
+      </bpmn:serviceTask>
+
+      <!-- ═══ TOOL 7: Analyze Transaction Patterns ═══ -->
+      <bpmn:serviceTask id="tool_transaction_analysis" name="Analyze transaction patterns">
+        <bpmn:documentation>Use this tool to analyze the customer's recent transaction history for anomalies such as structuring, velocity spikes, unusual counterparties, or round-amount patterns. Use when risk factors include transaction-related concerns. Returns: anomalyFlags, transactionSummary, velocityMetrics.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <zeebe:taskDefinition type="analyze-transaction-patterns" />
+        </bpmn:extensionElements>
+      </bpmn:serviceTask>
+
+      <!-- ═══ TOOL 8: Detect Inconsistencies (AI) ═══ -->
+      <bpmn:serviceTask id="tool_inconsistency" name="Cross-reference declared vs verified data">
+        <bpmn:documentation>Use this tool to compare customer-declared information (income, address, turnover, employment) against external registry data and internal bank records. Detects discrepancies that may indicate misrepresentation. Use after gathering external data from trade register, credit bureau, or document extraction. Returns: inconsistencies list with severity ratings and evidence.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <zeebe:taskDefinition type="ai-inconsistency-detection" />
+        </bpmn:extensionElements>
+      </bpmn:serviceTask>
+
+      <!-- ═══ TOOL 9: Summarize Customer Context (AI) ═══ -->
+      <bpmn:serviceTask id="tool_summarize" name="Generate customer context summary">
+        <bpmn:documentation>Use this tool to generate a structured briefing document for the compliance analyst. Synthesizes all gathered evidence into a concise summary with sections for Profile, Financial Overview, Transaction Patterns, Risk Indicators, and Previous Cases. Call this tool after you have completed your evidence gathering, before declaring investigation complete. Returns: customerSummary text.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <zeebe:taskDefinition type="ai-customer-context-summary" />
+        </bpmn:extensionElements>
+      </bpmn:serviceTask>
+
+      <!-- ═══ TOOL 10: Request Human Review (escalation) ═══ -->
+      <bpmn:userTask id="tool_human_review" name="Request analyst input during investigation">
+        <bpmn:documentation>Use this tool ONLY when you encounter ambiguous evidence that requires human judgment before you can continue the investigation. For example: a partial sanctions name match that you cannot resolve, or contradictory evidence from two sources. The analyst will provide guidance. Do NOT use this for the final compliance review — that happens after the investigation. Returns: analystGuidance.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <zeebe:assignmentDefinition candidateGroups="compliance-team" />
+        </bpmn:extensionElements>
+      </bpmn:userTask>
+
+      <!-- ═══ TOOL 11: Record Investigation Findings ═══ -->
+      <bpmn:serviceTask id="tool_record_findings" name="Record investigation findings">
+        <bpmn:documentation>Use this tool as your FINAL action to record all investigation findings, aggregate screening results, and set the investigationComplete flag. Call this after all evidence gathering and summarization is done. You MUST call this tool to complete the investigation. Inputs: all gathered evidence variables. Outputs: sets investigationComplete=true, aggregatedFindings, screeningOutcome.</bpmn:documentation>
+        <bpmn:extensionElements>
+          <zeebe:taskDefinition type="record-investigation-findings" />
+        </bpmn:extensionElements>
+      </bpmn:serviceTask>
+
+      <!-- ═══ EVENT SUBPROCESS: Sanctions hit escalation ═══ -->
+      <!-- If a confirmed sanctions hit occurs during investigation, -->
+      <!-- immediately escalate regardless of what the agent decides -->
+
+
+    </bpmn:adHocSubProcess>
+
+    <!-- ═════════════════════════════════════════════════════════════ -->
+    <!-- PHASE 4: Determine review path (deterministic DMN)           -->
+    <!-- ═════════════════════════════════════════════════════════════ -->
+    <bpmn:businessRuleTask id="task_review_routing" name="Determine review path">
+      <bpmn:extensionElements>
+        <zeebe:calledDecision decisionId="dmn-review-routing" resultVariable="reviewRouting" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>f_agent_to_routing</bpmn:incoming>
+      <bpmn:outgoing>f_routing_to_gw</bpmn:outgoing>
+    </bpmn:businessRuleTask>
+
+    <!-- GATEWAY: Manual review required? -->
+    <bpmn:exclusiveGateway id="gw_review_required" name="Manual review required?">
+      <bpmn:incoming>f_routing_to_gw</bpmn:incoming>
+      <bpmn:outgoing>f_review_yes</bpmn:outgoing>
+      <bpmn:outgoing>f_review_no</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <!-- ═════════════════════════════════════════════════════════════ -->
+    <!-- PHASE 5: Compliance Review (human — unchanged)               -->
+    <!-- ═════════════════════════════════════════════════════════════ -->
+    <bpmn:callActivity id="call_compliance_review" name="Compliance Review">
+      <bpmn:extensionElements>
+        <zeebe:calledElement processId="compliance-review" propagateAllChildVariables="false" />
+        <zeebe:ioMapping>
+          <zeebe:input source="= customerId" target="customerId" />
+          <zeebe:input source="= persona" target="persona" />
+          <zeebe:input source="= requestType" target="requestType" />
+          <zeebe:input source="= riskLevel" target="riskLevel" />
+          <zeebe:input source="= riskScore" target="riskScore" />
+          <zeebe:input source="= screeningOutcome" target="screeningOutcome" />
+          <zeebe:input source="= documentsStatus" target="documentsStatus" />
+          <zeebe:input source="= customerSummary" target="customerSummary" />
+          <zeebe:input source="= inconsistencies" target="inconsistencies" />
+          <zeebe:input source="= reviewRouting.reviewLevel" target="reviewLevel" />
+          <zeebe:input source="= reviewRouting.reviewSlaHours" target="reviewSlaHours" />
+        </zeebe:ioMapping>
+        <zeebe:ioMapping>
+          <zeebe:output source="= complianceDecision" target="complianceDecision" />
+          <zeebe:output source="= decisionRationale" target="decisionRationale" />
+          <zeebe:output source="= reviewedBy" target="reviewedBy" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>f_review_yes</bpmn:incoming>
+      <bpmn:outgoing>f_review_to_merge</bpmn:outgoing>
+    </bpmn:callActivity>
+
+    <bpmn:exclusiveGateway id="gw_review_merge">
+      <bpmn:incoming>f_review_to_merge</bpmn:incoming>
+      <bpmn:incoming>f_review_no</bpmn:incoming>
+      <bpmn:outgoing>f_merge_to_decision</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <!-- ═════════════════════════════════════════════════════════════ -->
+    <!-- PHASE 6: Final KYC decision (deterministic DMN)              -->
+    <!-- ═════════════════════════════════════════════════════════════ -->
+    <bpmn:businessRuleTask id="task_kyc_decision" name="Determine KYC outcome">
+      <bpmn:extensionElements>
+        <zeebe:calledDecision decisionId="dmn-kyc-decision" resultVariable="kycDecision" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>f_merge_to_decision</bpmn:incoming>
+      <bpmn:outgoing>f_decision_to_summary</bpmn:outgoing>
+    </bpmn:businessRuleTask>
+
+    <!-- ═════════════════════════════════════════════════════════════ -->
+    <!-- PHASE 7: Case summary + audit trail                          -->
+    <!-- ═════════════════════════════════════════════════════════════ -->
+    <bpmn:serviceTask id="task_case_summary" name="Generate case summary (AI)">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="ai-generate-case-summary" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>f_decision_to_summary</bpmn:incoming>
+      <bpmn:outgoing>f_summary_to_audit</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:boundaryEvent id="boundary_summary_error" attachedToRef="task_case_summary">
+      <bpmn:errorEventDefinition errorRef="Error_AiServiceUnavailable" />
+      <bpmn:outgoing>f_summary_fallback</bpmn:outgoing>
+    </bpmn:boundaryEvent>
+
+    <bpmn:serviceTask id="task_summary_fallback" name="Create template summary (fallback)">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="create-template-case-summary" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>f_summary_fallback</bpmn:incoming>
+      <bpmn:outgoing>f_fallback_to_audit</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="task_record_audit" name="Record KYC audit trail">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="record-kyc-audit-trail" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>f_summary_to_audit</bpmn:incoming>
+      <bpmn:incoming>f_fallback_to_audit</bpmn:incoming>
+      <bpmn:outgoing>f_audit_to_outcome</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <!-- ═════════════════════════════════════════════════════════════ -->
+    <!-- END EVENTS                                                   -->
+    <!-- ═════════════════════════════════════════════════════════════ -->
+    <bpmn:exclusiveGateway id="gw_final_outcome" name="KYC outcome?">
+      <bpmn:incoming>f_audit_to_outcome</bpmn:incoming>
+      <bpmn:outgoing>f_end_approved</bpmn:outgoing>
+      <bpmn:outgoing>f_end_rejected</bpmn:outgoing>
+      <bpmn:outgoing>f_end_escalated</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:endEvent id="end_kyc_approved" name="KYC approved">
+      <bpmn:incoming>f_end_approved</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:endEvent id="end_kyc_rejected" name="KYC rejected">
+      <bpmn:incoming>f_end_rejected</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:endEvent id="end_kyc_escalated" name="KYC escalated">
+      <bpmn:incoming>f_end_escalated</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- ═════════════════════════════════════════════════════════════ -->
+    <!-- SEQUENCE FLOWS                                               -->
+    <!-- ═════════════════════════════════════════════════════════════ -->
+    <bpmn:sequenceFlow id="f_start_to_risk" sourceRef="start_kyc" targetRef="call_risk_assessment" />
+    <bpmn:sequenceFlow id="f_risk_to_required" sourceRef="call_risk_assessment" targetRef="task_required_checks" />
+    <bpmn:sequenceFlow id="f_required_to_agent" sourceRef="task_required_checks" targetRef="adhoc_investigation" />
+    <bpmn:sequenceFlow id="f_agent_to_routing" sourceRef="adhoc_investigation" targetRef="task_review_routing" />
+    <bpmn:sequenceFlow id="f_routing_to_gw" sourceRef="task_review_routing" targetRef="gw_review_required" />
+    <bpmn:sequenceFlow id="f_review_yes" name="Yes" sourceRef="gw_review_required" targetRef="call_compliance_review">
+      <bpmn:conditionExpression>= reviewRouting.requiresManualReview = true</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f_review_no" name="No" sourceRef="gw_review_required" targetRef="gw_review_merge">
+      <bpmn:conditionExpression>= reviewRouting.requiresManualReview = false</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f_review_to_merge" sourceRef="call_compliance_review" targetRef="gw_review_merge" />
+    <bpmn:sequenceFlow id="f_merge_to_decision" sourceRef="gw_review_merge" targetRef="task_kyc_decision" />
+    <bpmn:sequenceFlow id="f_decision_to_summary" sourceRef="task_kyc_decision" targetRef="task_case_summary" />
+    <bpmn:sequenceFlow id="f_summary_fallback" sourceRef="boundary_summary_error" targetRef="task_summary_fallback" />
+    <bpmn:sequenceFlow id="f_summary_to_audit" sourceRef="task_case_summary" targetRef="task_record_audit" />
+    <bpmn:sequenceFlow id="f_fallback_to_audit" sourceRef="task_summary_fallback" targetRef="task_record_audit" />
+    <bpmn:sequenceFlow id="f_audit_to_outcome" sourceRef="task_record_audit" targetRef="gw_final_outcome" />
+    <bpmn:sequenceFlow id="f_end_approved" name="Approved" sourceRef="gw_final_outcome" targetRef="end_kyc_approved">
+      <bpmn:conditionExpression>= kycDecision.kycOutcome = "APPROVED"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f_end_rejected" name="Rejected" sourceRef="gw_final_outcome" targetRef="end_kyc_rejected">
+      <bpmn:conditionExpression>= kycDecision.kycOutcome = "REJECTED"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="f_end_escalated" name="Escalated" sourceRef="gw_final_outcome" targetRef="end_kyc_escalated">
+      <bpmn:conditionExpression>= kycDecision.kycOutcome = "ESCALATED"</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+
+  </bpmn:process>
+
+  <!-- ERROR DEFINITIONS -->
+  <bpmn:error id="Error_AiServiceUnavailable" name="AI Service Unavailable" errorCode="AI_SERVICE_UNAVAILABLE" />
+
+  <!-- DIAGRAM -->
+  <bpmndi:BPMNDiagram id="BPMNDiagram_KYC_Agentic">
+    <bpmndi:BPMNPlane id="BPMNPlane_KYC_Agentic" bpmnElement="kyc-evaluation">
+      <!-- Phase 1-2: Start → Risk → Required Checks -->
+      <bpmndi:BPMNShape id="S_start" bpmnElement="start_kyc"><dc:Bounds x="152" y="312" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_risk" bpmnElement="call_risk_assessment"><dc:Bounds x="240" y="290" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_checks" bpmnElement="task_required_checks"><dc:Bounds x="400" y="290" width="100" height="80" /></bpmndi:BPMNShape>
+
+      <!-- Phase 3: Agentic ad-hoc subprocess (expanded) -->
+      <bpmndi:BPMNShape id="S_adhoc" bpmnElement="adhoc_investigation" isExpanded="true"><dc:Bounds x="560" y="80" width="620" height="500" /></bpmndi:BPMNShape>
+      <!-- Tools inside the ad-hoc subprocess -->
+      <bpmndi:BPMNShape id="S_t1" bpmnElement="tool_sanctions"><dc:Bounds x="590" y="110" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_t2" bpmnElement="tool_pep"><dc:Bounds x="720" y="110" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_t3" bpmnElement="tool_adverse_media"><dc:Bounds x="850" y="110" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_t4" bpmnElement="tool_documents"><dc:Bounds x="980" y="110" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_t5" bpmnElement="tool_trade_register"><dc:Bounds x="590" y="230" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_t6" bpmnElement="tool_credit_bureau"><dc:Bounds x="720" y="230" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_t7" bpmnElement="tool_transaction_analysis"><dc:Bounds x="850" y="230" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_t8" bpmnElement="tool_inconsistency"><dc:Bounds x="590" y="350" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_t9" bpmnElement="tool_summarize"><dc:Bounds x="720" y="350" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_t10" bpmnElement="tool_human_review"><dc:Bounds x="850" y="350" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_t11" bpmnElement="tool_record_findings"><dc:Bounds x="980" y="350" width="100" height="80" /></bpmndi:BPMNShape>
+
+      <!-- Phase 4-7: Post-investigation -->
+      <bpmndi:BPMNShape id="S_routing" bpmnElement="task_review_routing"><dc:Bounds x="1240" y="290" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_gw_rev" bpmnElement="gw_review_required" isMarkerVisible="true"><dc:Bounds x="1395" y="305" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_review" bpmnElement="call_compliance_review"><dc:Bounds x="1500" y="290" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_gw_merge" bpmnElement="gw_review_merge" isMarkerVisible="true"><dc:Bounds x="1655" y="305" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_decision" bpmnElement="task_kyc_decision"><dc:Bounds x="1760" y="290" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_summary" bpmnElement="task_case_summary"><dc:Bounds x="1920" y="290" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_sum_err" bpmnElement="boundary_summary_error"><dc:Bounds x="2002" y="352" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_sum_fb" bpmnElement="task_summary_fallback"><dc:Bounds x="2030" y="400" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_audit" bpmnElement="task_record_audit"><dc:Bounds x="2090" y="290" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_gw_out" bpmnElement="gw_final_outcome" isMarkerVisible="true"><dc:Bounds x="2245" y="305" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_end_a" bpmnElement="end_kyc_approved"><dc:Bounds x="2352" y="232" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_end_r" bpmnElement="end_kyc_rejected"><dc:Bounds x="2352" y="312" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="S_end_e" bpmnElement="end_kyc_escalated"><dc:Bounds x="2352" y="392" width="36" height="36" /></bpmndi:BPMNShape>
+
+      <!-- EDGES -->
+      <bpmndi:BPMNEdge id="E1" bpmnElement="f_start_to_risk"><di:waypoint x="188" y="330" /><di:waypoint x="240" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E2" bpmnElement="f_risk_to_required"><di:waypoint x="340" y="330" /><di:waypoint x="400" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E3" bpmnElement="f_required_to_agent"><di:waypoint x="500" y="330" /><di:waypoint x="560" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E4" bpmnElement="f_agent_to_routing"><di:waypoint x="1180" y="330" /><di:waypoint x="1240" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E5" bpmnElement="f_routing_to_gw"><di:waypoint x="1340" y="330" /><di:waypoint x="1395" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E6y" bpmnElement="f_review_yes"><di:waypoint x="1445" y="330" /><di:waypoint x="1500" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E6n" bpmnElement="f_review_no"><di:waypoint x="1420" y="355" /><di:waypoint x="1420" y="400" /><di:waypoint x="1680" y="400" /><di:waypoint x="1680" y="355" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E7" bpmnElement="f_review_to_merge"><di:waypoint x="1600" y="330" /><di:waypoint x="1655" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E8" bpmnElement="f_merge_to_decision"><di:waypoint x="1705" y="330" /><di:waypoint x="1760" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E9" bpmnElement="f_decision_to_summary"><di:waypoint x="1860" y="330" /><di:waypoint x="1920" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E10f" bpmnElement="f_summary_fallback"><di:waypoint x="2020" y="388" /><di:waypoint x="2030" y="440" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E10" bpmnElement="f_summary_to_audit"><di:waypoint x="2020" y="330" /><di:waypoint x="2090" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E10b" bpmnElement="f_fallback_to_audit"><di:waypoint x="2130" y="440" /><di:waypoint x="2140" y="440" /><di:waypoint x="2140" y="370" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E11" bpmnElement="f_audit_to_outcome"><di:waypoint x="2190" y="330" /><di:waypoint x="2245" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E12a" bpmnElement="f_end_approved"><di:waypoint x="2270" y="305" /><di:waypoint x="2270" y="250" /><di:waypoint x="2352" y="250" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E12r" bpmnElement="f_end_rejected"><di:waypoint x="2295" y="330" /><di:waypoint x="2352" y="330" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="E12e" bpmnElement="f_end_escalated"><di:waypoint x="2270" y="355" /><di:waypoint x="2270" y="410" /><di:waypoint x="2352" y="410" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+
+</bpmn:definitions>
